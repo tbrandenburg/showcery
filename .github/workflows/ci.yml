@@ -65,8 +65,8 @@ jobs:
           persist-credentials: false
       - name: Prepare disposable upstream reference host
         run: |
-          cp -R .tmp/upstream-reference/examples/basic-host .tmp/reference-host
-          cd .tmp/reference-host
+          cp -R .tmp/upstream-reference/examples/basic-host reference-host-spike
+          cd reference-host-spike
           npm pkg set "dependencies.@modelcontextprotocol/ext-apps=2.2.0" "devDependencies.supergateway=4.5.0"
           npm install --ignore-scripts --no-audit --no-fund
           npm ls --depth=0 > dependencies.txt
@@ -87,7 +87,7 @@ jobs:
           PY
       - name: Probe browser-native host restriction
         run: |
-          SHOWCERY_REFERENCE_HOST="$(realpath .tmp/reference-host)" \
+          SHOWCERY_REFERENCE_HOST="$(realpath reference-host-spike)" \
             bunx playwright test tests/reference-host.spec.ts --workers=1
       - name: Upload reference-host evidence
         if: always()
@@ -96,5 +96,5 @@ jobs:
           name: reference-host-allowlist
           path: |
             test-results/**/*.png
-            .tmp/reference-host/dependencies.txt
+            reference-host-spike/dependencies.txt
           if-no-files-found: error
