@@ -1,0 +1,47 @@
+{
+  "name": "showcery",
+  "version": "0.1.0",
+  "description": "A universal generative UI MCP App for agent-generated interactive HTML, CSS and JavaScript.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "showcery": "dist/server.js"
+  },
+  "files": [
+    "dist/server.js",
+    "dist/app.html",
+    "SECURITY.md"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "packageManager": "bun@1.5.0",
+  "scripts": {
+    "format": "prettier --check .",
+    "format:fix": "prettier --write .",
+    "typecheck": "tsc -p tsconfig.server.json && tsc -p tsconfig.app.json && tsc -p tsconfig.test.json",
+    "lint": "eslint . --max-warnings 0",
+    "build": "bun build src/server.ts --target=node --packages=external --outfile=dist/server.js && vite build",
+    "test": "bun test tests/contracts.test.ts tests/server.test.ts",
+    "test:e2e": "bun build tests/host.ts --target=browser --outfile=test-dist/host.js && playwright test",
+    "test:pack": "bun tests/pack.ts",
+    "check": "bun run format && bun run typecheck && bun run lint && bun run build && bun run test && bun run test:e2e && bun run test:pack"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "2.2.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@modelcontextprotocol/client": "2.6.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.19.5",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.79.0",
+    "vite": "8.4.6",
+    "vite-plugin-singlefile": "2.3.4"
+  }
+}

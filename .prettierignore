@@ -1,0 +1,7 @@
+bun.lock
+dist/
+test-dist/
+test-results/
+playwright-report/
+.tmp/
+.browsers/
