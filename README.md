@@ -53,3 +53,27 @@ means inconclusive, not acceptance.
 
 This is not a complete network firewall. See SECURITY.md for residual risks.
 Issue #2 remains a maintainer decision; #3 is blocked until that decision.
+
+## Offline visual experiment (issue #3)
+
+The separate `visual-fixtures` CI job runs five handwritten synthetic examples
+(chart, calculator, diagram, filterable table, Canvas simulation) through actual
+stdio MCP and the official AppBridge fixture in a disconnected Linux network
+namespace. It uploads before/after PNGs; the ordinary security matrix is unchanged.
+These screenshots and interaction assertions are fixture evidence only, not
+model-authorship, real-host, security or human product-value acceptance.
+
+To repeat on Linux where user network namespaces are supported:
+
+```sh
+bun run build
+bun build tests/host.ts --target=browser --outfile=test-dist/host.js
+SHOWCERY_OUTER_NETNS="$(readlink /proc/self/ns/net)" \
+  unshare --user --map-root-user --net \
+  node node_modules/@playwright/test/cli.js test tests/visual.spec.ts --workers=1
+```
+
+The test validates that the namespace differs and exposes only loopback with
+no IPv4 routes. Ordinary `bun run check` skips these five offline-only cases;
+the dedicated CI job must execute them. The real-agent portion of #3 remains
+blocked by #2 and explicit maintainer approval.
