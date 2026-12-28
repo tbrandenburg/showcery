@@ -70,13 +70,38 @@ for (const fixture of visualFixtures) {
       const frame = app.frameLocator("#visualization");
       await expect(app.getByRole("status")).toHaveText(fixture.title);
       await expect(frame.locator("main")).toBeVisible();
-      await app
-        .locator("#visualization")
-        .screenshot({ path: testInfo.outputPath(`${fixture.id}-before.png`) });
+      const showcase =
+        fixture.id === "03-diagram" || fixture.id === "05-simulation";
+      const wrapper = page.locator("#app-0");
+      const capture = showcase ? wrapper : app.locator("#visualization");
+      const expectFits = async () => {
+        expect(
+          await frame.locator("html").evaluate((element) => ({
+            horizontal: element.scrollWidth > element.clientWidth,
+            vertical: element.scrollHeight > element.clientHeight,
+          })),
+        ).toEqual({ horizontal: false, vertical: false });
+      };
+      if (showcase) await expectFits();
+      await capture.screenshot({
+        path: testInfo.outputPath(`${fixture.id}-before.png`),
+      });
       await fixture.exercise(frame);
-      await app
-        .locator("#visualization")
-        .screenshot({ path: testInfo.outputPath(`${fixture.id}-after.png`) });
+      if (showcase) await expectFits();
+      await capture.screenshot({
+        path: testInfo.outputPath(`${fixture.id}-after.png`),
+      });
+      if (showcase) {
+        await wrapper.evaluate((element) => {
+          element.style.width = "420px";
+        });
+        await expect(app.locator("#visualization")).toHaveCSS("width", "420px");
+        // Ensure the selected examples fit the narrow fixed-height viewer.
+        await expectFits();
+        await wrapper.screenshot({
+          path: testInfo.outputPath(`${fixture.id}-narrow.png`),
+        });
+      }
       await expect(page.locator("#privileged")).toHaveText("0");
       await page.locator("#dispose-0").click();
       await expect(page.locator("#ready-0")).toHaveText("disposed");

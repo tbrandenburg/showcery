@@ -61,19 +61,92 @@ export const visualFixtures: readonly VisualFixture[] = [
   },
   {
     id: "03-diagram",
-    title: "Zoomable architecture diagram",
-    html: widget(`<h1>Service dependencies</h1><p>Inspect a synthetic request path and zoom into the service.</p>
-      <div class="controls"><button id="zoom">Zoom in</button><button id="reset">Reset</button><output id="scale">100%</output></div>
-      <svg id="diagram" viewBox="0 0 600 180" role="img" aria-label="Client, API and storage connections"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5 0 10z" fill="#7186a4"/></marker></defs>
-      <g stroke="#7186a4" stroke-width="2" marker-end="url(#arrow)"><path d="M160 90H232"/><path d="M370 90H442"/></g><g stroke="#9db6d3" fill="#edf4ff"><rect x="20" y="60" width="140" height="60" rx="8"/><rect x="230" y="60" width="140" height="60" rx="8" fill="#cfe3ff"/><rect x="440" y="60" width="140" height="60" rx="8"/></g><g text-anchor="middle"><text x="90" y="85">Client</text><text x="90" y="103">Browser</text><text x="300" y="85">API service</text><text x="300" y="103">Validation</text><text x="510" y="85">Storage</text><text x="510" y="103">Read / write</text></g></svg>
-      <script>const diagram=document.getElementById('diagram'),scale=document.getElementById('scale');document.getElementById('zoom').onclick=()=>{diagram.setAttribute('viewBox','150 45 300 90');scale.textContent='200%'};document.getElementById('reset').onclick=()=>{diagram.setAttribute('viewBox','0 0 600 180');scale.textContent='100%'}</script>`),
+    title: "Architecture impact explorer",
+    html: widget(`<style>
+      main{min-height:0;padding:10px}body{padding:8px}p{margin-bottom:6px;font-size:13px;line-height:1.3}.controls{gap:8px;margin-bottom:4px}
+      #diagram{max-height:136px}#diagram text{font-size:16px;pointer-events:none}
+      #diagram [role=button]{cursor:pointer;outline:none}#diagram [role=button]:focus-visible rect{stroke:#17233b;stroke-width:3}
+      #diagram rect{fill:#fff;stroke:#9db6d3;stroke-width:1.5}#diagram [data-state=selected] rect{fill:#dcecff;stroke:#2468c0}
+      #diagram [data-state=dependency] rect{fill:#e2f5ee;stroke:#398469}#diagram [data-state=affected] rect{fill:#fff1d9;stroke:#b87513}
+      #diagram [data-state=failed] rect{fill:#fee6e6;stroke:#b52f3b;stroke-width:2.5}
+      #diagram .edge{fill:none;stroke:#a8b7ca;stroke-width:2}#diagram .edge[data-state=affected]{stroke:#b87513;stroke-width:2.5}
+      #diagram .edge[data-state=dependency]{stroke:#398469;stroke-width:2.5}
+      #summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#f0f4fa;border-radius:8px;padding:8px;font-size:13px}
+      #summary strong{display:block;color:#17233b;font-size:14px}#summary span{color:#526278}
+      .legend{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:12px;color:#41516a;margin:5px 0}
+      .legend b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:baseline}
+      @media(max-width:480px){h1{font-size:18px}#summary{font-size:12px}#summary strong{font-size:13px}}
+      </style><h1>Architecture impact explorer</h1><p>Select a service to see its dependencies and failure blast radius.</p>
+      <div class="controls"><label for="service">Service</label><select id="service"><option>Web</option><option selected>API</option><option>Cache</option><option>Database</option><option>Worker</option></select><label><input id="outage" type="checkbox"> Simulate outage</label></div>
+      <svg id="diagram" viewBox="0 0 600 190" role="group" aria-label="Service dependency graph">
+        <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5 0 10z" fill="#7186a4"/></marker></defs>
+        <g marker-end="url(#arrow)"><path class="edge" data-from="Web" data-to="API" d="M127 86H169"/><path class="edge" data-from="API" data-to="Cache" d="M285 76H340V32H414"/><path class="edge" data-from="API" data-to="Database" d="M285 96H350V118H414"/><path class="edge" data-from="Worker" data-to="Database" d="M285 157H385V133H414"/></g>
+        <g role="button" tabindex="0" aria-label="Inspect Web" data-service="Web"><rect x="12" y="64" width="115" height="44" rx="8"/><text x="69" y="91" text-anchor="middle">Web</text></g>
+        <g role="button" tabindex="0" aria-label="Inspect API" data-service="API"><rect x="170" y="64" width="115" height="44" rx="8"/><text x="227" y="91" text-anchor="middle">API</text></g>
+        <g role="button" tabindex="0" aria-label="Inspect Worker" data-service="Worker"><rect x="170" y="135" width="115" height="44" rx="8"/><text x="227" y="162" text-anchor="middle">Worker</text></g>
+        <g role="button" tabindex="0" aria-label="Inspect Cache" data-service="Cache"><rect x="415" y="10" width="160" height="44" rx="8"/><text x="495" y="37" text-anchor="middle">Cache</text></g>
+        <g role="button" tabindex="0" aria-label="Inspect Database" data-service="Database"><rect x="415" y="100" width="160" height="44" rx="8"/><text x="495" y="127" text-anchor="middle">Database</text></g>
+      </svg>
+      <div class="legend"><span><b style="background:#dcecff"></b>Selected</span><span><b style="background:#e2f5ee"></b>Requires</span><span><b style="background:#fff1d9"></b>Dependent</span><span><b style="background:#fee6e6"></b>Outage</span></div>
+      <div id="summary" aria-live="polite"><div><span>Direct requirements</span><strong id="requires"></strong></div><div><span id="impact-label">Dependent services</span><strong id="impact"></strong></div></div>
+      <script>
+      const deps={Web:['API'],API:['Cache','Database'],Cache:[],Database:[],Worker:['Database']};
+      const services=Object.keys(deps),select=document.getElementById('service'),outage=document.getElementById('outage');
+      function render(){
+        const selected=select.value,requirements=deps[selected],seen=new Set([selected]);
+        for(let changed=true;changed;){changed=false;for(const name of services)if(!seen.has(name)&&deps[name].some(dep=>seen.has(dep))){seen.add(name);changed=true}}
+        const affected=services.filter(name=>name!==selected&&seen.has(name));
+        for(const node of document.querySelectorAll('[data-service]')){
+          const name=node.dataset.service;node.dataset.state=name===selected?(outage.checked?'failed':'selected'):affected.includes(name)?'affected':requirements.includes(name)?'dependency':'normal';
+          node.setAttribute('aria-pressed',String(name===selected));
+        }
+        for(const edge of document.querySelectorAll('.edge')){
+          const {from,to}=edge.dataset;edge.dataset.state=affected.includes(from)&&seen.has(to)?'affected':from===selected?'dependency':'normal';
+        }
+        document.getElementById('requires').textContent=requirements.join(', ')||'None';
+        document.getElementById('impact-label').textContent=outage.checked?'Affected by outage':'Dependent services';
+        document.getElementById('impact').textContent=affected.length?affected.length+' · '+affected.join(', '):'0 · None';
+      }
+      select.onchange=outage.onchange=render;
+      for(const node of document.querySelectorAll('[data-service]')){
+        const inspect=()=>{select.value=node.dataset.service;render()};node.onclick=inspect;node.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inspect()}};
+      }
+      render();
+      </script>`),
     async exercise(frame) {
-      await frame.getByRole("button", { name: "Zoom in" }).click();
-      await expect(frame.locator("#scale")).toHaveText("200%");
-      await expect(frame.locator("#diagram")).toHaveAttribute(
-        "viewBox",
-        "150 45 300 90",
+      await expect(frame.locator("#requires")).toHaveText("Cache, Database");
+      await expect(frame.locator("#impact")).toHaveText("1 · Web");
+      await frame.getByRole("button", { name: "Inspect Database" }).click();
+      await expect(frame.getByLabel("Service", { exact: true })).toHaveValue(
+        "Database",
       );
+      await expect(frame.locator("#requires")).toHaveText("None");
+      await expect(frame.locator("#impact")).toHaveText("3 · Web, API, Worker");
+      await frame.getByLabel("Simulate outage").check();
+      await expect(frame.locator("#impact-label")).toHaveText(
+        "Affected by outage",
+      );
+      await expect(frame.locator('[data-service="Database"]')).toHaveAttribute(
+        "data-state",
+        "failed",
+      );
+      await expect(
+        frame.locator('[data-service][data-state="affected"]'),
+      ).toHaveCount(3);
+      await expect(frame.locator('[data-service="Cache"]')).toHaveAttribute(
+        "data-state",
+        "normal",
+      );
+      await expect(frame.locator('.edge[data-state="affected"]')).toHaveCount(
+        3,
+      );
+      await frame.getByRole("button", { name: "Inspect Cache" }).press("Enter");
+      await expect(frame.locator("#impact")).toHaveText("2 · Web, API");
+      await frame
+        .getByLabel("Service", { exact: true })
+        .selectOption("Database");
+      await expect(frame.locator("#impact")).toHaveText("3 · Web, API, Worker");
+      await frame.getByRole("button", { name: "Inspect Database" }).click();
     },
   },
   {
@@ -92,25 +165,78 @@ export const visualFixtures: readonly VisualFixture[] = [
   },
   {
     id: "05-simulation",
-    title: "Interactive simulation",
-    html: widget(`<h1>Queue simulation</h1><p>Each step processes two jobs and admits one new job.</p>
-      <div class="controls"><button id="step">Advance step</button><button id="reset">Reset</button><output id="tick">Step 0</output></div>
-      <canvas id="queue" width="600" height="120" style="width:100%;height:auto;max-height:120px" aria-label="Queue of jobs"></canvas>
-      <div class="controls" style="margin-top:12px"><span>Remaining <output class="metric" id="remaining">8</output></span><span>Completed <output class="metric" id="completed">0</output></span></div>
-      <script>let n=8,t=0,c=0;const ctx=document.getElementById('queue').getContext('2d');function draw(){ctx.clearRect(0,0,600,120);ctx.fillStyle='#e7eef8';ctx.fillRect(0,10,600,100);for(let i=0;i<n;i++){ctx.fillStyle='#3976c8';ctx.fillRect(12+i*66,32,54,56);ctx.font='16px system-ui';ctx.fillStyle='white';ctx.fillText(String(i+1),32+i*66,65)}document.getElementById('remaining').textContent=n;document.getElementById('completed').textContent=c;document.getElementById('tick').textContent='Step '+t}document.getElementById('step').onclick=()=>{const done=Math.min(n,2);c+=done;n=n-done+1;t++;draw()};document.getElementById('reset').onclick=()=>{n=8;t=0;c=0;draw()};draw()</script>`),
+    title: "Queue capacity simulator",
+    html: widget(`<style>
+      main{min-height:0;padding:10px}body{padding:8px}p{margin-bottom:6px;font-size:13px;line-height:1.3}
+      .rates{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:6px}
+      .rates label{display:flex;align-items:center;justify-content:space-between;font-size:13px}
+      .rates input{width:100%;margin:2px 0;accent-color:#3976c8}
+      #queue{display:block;width:100%;height:125px}
+      .metrics{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:5px;margin-top:8px}
+      .metrics>div{background:#edf4ff;padding:7px;border-radius:6px}
+      .metrics strong{display:block;font-size:19px;color:#1d5ca7}
+      .metrics #trend{font-size:14px;color:#23436d}.metrics #trend[data-growing=true]{color:#a34810}
+      .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:#41516a;margin-bottom:2px}
+      .legend i{display:inline-block;width:15px;border-top:2px solid #3976c8;vertical-align:middle;margin-right:4px}
+      .legend .baseline{border-top:2px dashed #7b8ba0}
+      @media(max-width:480px){h1{font-size:18px}#queue{height:105px}.metrics strong{font-size:17px}.metrics #trend{font-size:12px}}
+      </style><h1>Queue capacity simulator</h1><p>Start with 4 waiting jobs. Adjust rates to predict the backlog after 8 steps.</p>
+      <div class="rates"><div><label for="arrival">Arrivals / step <output id="arrivals-value">2</output></label><input id="arrival" type="range" min="0" max="6" value="2"></div><div><label for="capacity">Capacity / step <output id="capacity-value">3</output></label><input id="capacity" type="range" min="0" max="6" value="3"></div></div>
+      <div class="legend"><span><i></i>Current backlog</span><span><i class="baseline"></i>Baseline (2 in / 3 out)</span></div>
+      <canvas id="queue" role="img" aria-label="Backlog over eight steps"></canvas>
+      <div class="metrics" aria-live="polite"><div><span class="small">Final backlog</span><strong id="remaining">0</strong></div><div><span class="small">Completed jobs</span><strong id="completed">20</strong></div><div><span class="small">Queue trend</span><strong id="trend">Draining</strong></div></div>
+      <script>
+      const get=id=>document.getElementById(id),canvas=get('queue'),ctx=canvas.getContext('2d');
+      function simulate(arrivals,capacity){
+        let n=4,completed=0;const series=[n];
+        for(let step=0;step<8;step++){const available=n+arrivals,done=Math.min(available,capacity);n=available-done;completed+=done;series.push(n)}
+        return {series,remaining:n,completed};
+      }
+      const baseline=simulate(2,3);
+      function render(){
+        const a=Number(get('arrival').value),c=Number(get('capacity').value),result=simulate(a,c);
+        get('arrivals-value').textContent=a;get('capacity-value').textContent=c;
+        get('remaining').textContent=result.remaining;get('completed').textContent=result.completed;
+        get('trend').textContent=a>c?'Growing +'+(a-c)+'/step':a===c?'Balanced':'Draining';get('trend').dataset.growing=String(a>c);
+        canvas.setAttribute('aria-label','Backlog by step: '+result.series.join(', '));
+        const w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1;
+        if(!w||!h)return;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.scale(dpr,dpr);
+        const max=Math.max(4,Math.ceil(Math.max(...result.series,...baseline.series)/4)*4),left=29,right=w-12,top=10,bottom=h-20;
+        const x=i=>left+(right-left)*i/8,y=n=>bottom-(bottom-top)*n/max;
+        ctx.font='11px system-ui';ctx.textAlign='right';ctx.textBaseline='middle';
+        for(const value of [0,max/2,max]){ctx.strokeStyle='#e2e8f0';ctx.beginPath();ctx.moveTo(left,y(value));ctx.lineTo(right,y(value));ctx.stroke();ctx.fillStyle='#526278';ctx.fillText(String(value),left-5,y(value))}
+        ctx.textAlign='center';ctx.textBaseline='top';for(const i of [0,2,4,6,8])ctx.fillText(String(i),x(i),bottom+5);
+        function line(values,color,dash){ctx.strokeStyle=color;ctx.lineWidth=2;ctx.setLineDash(dash);ctx.beginPath();values.forEach((value,i)=>i===0?ctx.moveTo(x(i),y(value)):ctx.lineTo(x(i),y(value)));ctx.stroke();ctx.setLineDash([])}
+        line(baseline.series,'#7b8ba0',[5,4]);line(result.series,'#3976c8',[]);
+        ctx.fillStyle='#3976c8';for(const [i,value] of result.series.entries()){ctx.beginPath();ctx.arc(x(i),y(value),3,0,Math.PI*2);ctx.fill()}
+      }
+      get('arrival').oninput=get('capacity').oninput=render;new ResizeObserver(render).observe(canvas);render();
+      </script>`),
     async exercise(frame) {
-      await expect(frame.locator("#remaining")).toHaveText("8");
+      await expect(frame.locator("#remaining")).toHaveText("0");
+      await expect(frame.locator("#completed")).toHaveText("20");
       const canvas = frame.locator("#queue");
       const pixels = await canvas.evaluate((element) => {
         if (!(element instanceof HTMLCanvasElement))
           throw new Error("Missing canvas");
         return element.toDataURL();
       });
-      await frame.getByRole("button", { name: "Advance step" }).click();
-      await frame.getByRole("button", { name: "Advance step" }).click();
-      await expect(frame.locator("#remaining")).toHaveText("6");
-      await expect(frame.locator("#completed")).toHaveText("4");
-      await expect(frame.locator("#tick")).toHaveText("Step 2");
+      await frame.getByLabel("Arrivals / step").fill("5");
+      await expect(frame.locator("#remaining")).toHaveText("20");
+      await expect(frame.locator("#completed")).toHaveText("24");
+      await expect(frame.locator("#trend")).toHaveText("Growing +2/step");
+      await frame.getByLabel("Capacity / step").fill("6");
+      await expect(frame.locator("#remaining")).toHaveText("0");
+      await expect(frame.locator("#completed")).toHaveText("44");
+      await expect(frame.locator("#trend")).toHaveText("Draining");
+      await frame.getByLabel("Capacity / step").fill("4");
+      await expect(frame.locator("#remaining")).toHaveText("12");
+      await expect(frame.locator("#completed")).toHaveText("32");
+      await expect(frame.locator("#trend")).toHaveText("Growing +1/step");
+      await expect(canvas).toHaveAttribute(
+        "aria-label",
+        "Backlog by step: 4, 5, 6, 7, 8, 9, 10, 11, 12",
+      );
       expect(
         await canvas.evaluate((element) => {
           if (!(element instanceof HTMLCanvasElement))
