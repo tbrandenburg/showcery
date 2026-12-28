@@ -40,3 +40,16 @@ sandbox and host acceptance is tracked in #2, real-agent usefulness in #3.
 The browser type-check includes Node declarations only because the current MCP
 client's published types refer to `Buffer`. Lint rules prohibit Node imports
 and globals in browser/shared code; declaration checking remains enabled.
+
+## Isolation acceptance (issue #2)
+
+`bun run check` runs a real stdio client and Chromium AppBridge test host with
+a controlled loopback HTTP canary. Tests include independent widgets, partial
+and stale results, cancellation, teardown, theme and width changes, parent
+DOM/storage access, forged host messages, forms, external asset/network requests,
+popup/download attempts and frame navigation. A separate local UDP/STUN probe
+requires a positive control before interpreting a zero-packet result; SKIP
+means inconclusive, not acceptance.
+
+This is not a complete network firewall. See SECURITY.md for residual risks.
+Issue #2 remains a maintainer decision; #3 is blocked until that decision.

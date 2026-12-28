@@ -14,11 +14,13 @@ await test(
       new StdioClientTransport({ command: "node", args: ["dist/server.js"] }),
     );
     try {
+      assert.equal(client.getServerVersion()?.name, "showcery");
       const { tools } = await client.listTools();
       assert.equal(tools.length, 1);
       const tool = tools[0];
       assert.ok(tool);
       assert.equal(tool.name, "visualize");
+      assert.equal(tool.inputSchema["additionalProperties"], false);
       assert.deepEqual(tool._meta?.["ui"], { resourceUri });
 
       const { resources } = await client.listResources();
@@ -28,9 +30,18 @@ await test(
       );
 
       const first = await client.readResource({ uri: resourceUri });
-      assert.deepEqual(first.contents[0]?.mimeType, RESOURCE_MIME_TYPE);
+      const ui = first.contents[0];
+      assert.ok(ui);
+      assert.equal(ui.mimeType, RESOURCE_MIME_TYPE);
+      assert.deepEqual(ui._meta?.["ui"], {
+        csp: { connectDomains: [], resourceDomains: [], frameDomains: [] },
+      });
 
-      for (const html of ["<svg></svg>", "<button>Click</button>"]) {
+      for (const html of [
+        "<svg></svg>",
+        "<button>Click</button>",
+        "é".repeat(maxHtmlBytes / 2),
+      ]) {
         const result = await client.callTool({
           name: "visualize",
           arguments: { title: "Demo", html },
@@ -47,6 +58,8 @@ await test(
       assert.deepEqual(await client.readResource({ uri: resourceUri }), first);
 
       for (const args of [
+        { title: "Demo" },
+        { title: "Demo", html: " " },
         { title: "", html: "x" },
         { title: "Demo", html: "x", extra: true },
         { title: "Demo", html: "é".repeat(maxHtmlBytes / 2 + 1) },

@@ -3,6 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'none'"
+    />
+    <meta http-equiv="x-dns-prefetch-control" content="off" />
     <title>Showcery</title>
     <style>
       :root {
@@ -34,6 +39,14 @@
       id="visualization"
       title="Visualization"
       sandbox="allow-scripts"
+      allow="
+        camera 'none';
+        microphone 'none';
+        geolocation 'none';
+        display-capture 'none';
+        clipboard-read 'none';
+        clipboard-write 'none';
+      "
       referrerpolicy="no-referrer"
       hidden
     ></iframe>
