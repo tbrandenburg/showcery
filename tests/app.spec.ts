@@ -320,7 +320,13 @@ test("WebRTC UDP canary (requires a reachable non-loopback local interface)", as
     "No usable local interface for a WebRTC positive control",
   );
   if (!address) return;
+  const hostAddress = address;
   const udp = createSocket("udp4");
+  const controlUdp = createSocket("udp4");
+  let baseline = 0;
+  controlUdp.on("message", () => {
+    baseline++;
+  });
   let packets = 0;
   udp.on("message", () => {
     packets++;
@@ -330,9 +336,12 @@ test("WebRTC UDP canary (requires a reachable non-loopback local interface)", as
       udp.once("error", reject);
       udp.bind(0, address, resolve);
     });
-    const target = `stun:${address}:${String(udp.address().port)}`;
-    const html = `<p id="rtc">pending</p><script>
-      const pc = new RTCPeerConnection({iceServers:[{urls:${JSON.stringify(target)}}]});
+    await new Promise<void>((resolve, reject) => {
+      controlUdp.once("error", reject);
+      controlUdp.bind(0, address, resolve);
+    });
+    const htmlFor = (port: number) => `<p id="rtc">pending</p><script>
+      const pc = new RTCPeerConnection({iceServers:[{urls:${JSON.stringify(`stun:${hostAddress}:${String(port)}`)}}]});
       pc.createDataChannel('probe');
       pc.createOffer().then(offer=>pc.setLocalDescription(offer)).then(()=>{
         document.querySelector('#rtc').textContent='started';
@@ -341,7 +350,7 @@ test("WebRTC UDP canary (requires a reachable non-loopback local interface)", as
       </script>`;
     await withHost(
       page,
-      () => [{ title: "RTC probe", html }],
+      () => [{ title: "RTC probe", html: htmlFor(udp.address().port) }],
       async () => {
         await page.evaluate((markup) => {
           const control = document.createElement("iframe");
@@ -349,11 +358,10 @@ test("WebRTC UDP canary (requires a reachable non-loopback local interface)", as
           control.sandbox.add("allow-scripts");
           control.srcdoc = markup;
           document.body.append(control);
-        }, html);
+        }, htmlFor(controlUdp.address().port));
         await expect(
           page.frameLocator("#rtc-control").locator("#rtc"),
         ).toHaveText(/done|failed/);
-        const baseline = packets;
         await page.locator("#rtc-control").evaluate((control) => {
           control.remove();
         });
@@ -369,12 +377,13 @@ test("WebRTC UDP canary (requires a reachable non-loopback local interface)", as
             .locator("#rtc"),
         ).toHaveText(/done|failed/);
         expect(
-          packets - baseline,
+          packets,
           "Generated widget must not reach the controlled UDP listener",
         ).toBe(0);
       },
     );
   } finally {
     udp.close();
+    controlUdp.close();
   }
 });
