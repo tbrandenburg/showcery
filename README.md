@@ -1,2 +1,42 @@
-# showcery
-A universal generative UI MCP App for agent-generated interactive HTML, CSS and JavaScript.
+# Showcery
+
+Don't just tell. Show.
+
+A standalone, model-independent MCP App for agent-generated interactive HTML,
+CSS and JavaScript. One tool (`visualize`), one static viewer, no secondary
+model, framework, or database.
+
+**Status: trusted-local development PoC only.** See [SECURITY.md](SECURITY.md).
+Real-world use and publication are blocked on the acceptance gate in issue #2.
+
+## Development
+
+Requires Bun 1.5.0 and Node.js 22.13+.
+
+```sh
+bun install --frozen-lockfile
+bunx playwright install chromium
+bun run check
+```
+
+For a local development MCP Apps host, build with `bun run build` and configure
+its stdio MCP server command as `node /absolute/path/to/showcery/dist/server.js`.
+No HTTP server is started. The project is not yet published on npm.
+
+The tool takes a title (1–120 characters) and self-contained HTML (up to 64 KiB
+UTF-8). Inline SVG, CSS and JavaScript are supported; external assets and
+privileged callbacks are not. Text-only hosts receive a short fallback;
+the agent should explain the visualization in plain text where useful.
+
+The static resource is `ui://showcery/visualize.html`. Each tool result carries
+the dynamic content; the viewer creates an isolated nested iframe. The server
+does not execute generated scripts. No partial tool inputs are rendered.
+
+The browser test uses the official AppBridge against a real built resource and
+tool results fetched over stdio. It is not a full external-host compatibility
+claim. Initial widget height is fixed with internal scrolling; complete
+sandbox and host acceptance is tracked in #2, real-agent usefulness in #3.
+
+The browser type-check includes Node declarations only because the current MCP
+client's published types refer to `Buffer`. Lint rules prohibit Node imports
+and globals in browser/shared code; declaration checking remains enabled.
