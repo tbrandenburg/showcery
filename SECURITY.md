@@ -21,6 +21,23 @@ only UI resource is the built static viewer. The host owns the outer MCP Apps
 sandbox; Showcery owns the nested sandbox. The same constant UI resource may
 be used by many independent tool executions.
 
+## Host network requirement
+
+A host must apply an effective connection policy before delivering generated
+content. For supported Chromium 152+ runtimes, the candidate tested in CI is
+the HTTP response header `Connection-Allowlist: ()` on the host-controlled
+sandbox document (not on the parent application, nor in widget markup). Keep
+the existing CSP and sandbox intact. The policy scopes direct connections from
+the guest; the host and its authorized MCP transport remain available.
+
+The reference-host CI uses a pinned upstream basic-host with this one test-only
+response change. A second mode runs the existing AppBridge fixture using a real
+viewer response with the header, not a header on the host page. The unmitigated
+fixture remains a negative security test and is NO-GO when egress is observed.
+Browsers that ignore the header are not supported for this requirement. Hosts
+must withhold generated content when enforcement cannot be established; a
+header alone or a user-agent string is not proof of enforcement.
+
 ## Residual risks / acceptance gate
 
 - Initial browser tests showed that an inner iframe CSP alone is insufficient
@@ -34,8 +51,12 @@ be used by many independent tool executions.
   blocks broader use.
 - Arbitrary inline scripts can consume CPU/memory, hang a renderer or generate
   misleading UI. No claim is made of resource-exhaustion prevention.
-- The test host uses the official AppBridge and real stdio MCP results, not a
-  certified external host. Other browsers/host environments are untested.
+- The test host uses the official AppBridge and real stdio MCP results. The
+  upstream basic-host is a disposable reference experiment, not a certified
+  external host. DNS/speculation, WebTransport, IPv6 and platform differences
+  require separate evidence; the TURN TCP probe measures connections, not a
+  full relay. Firefox is checked as an unsupported negative control, not a
+  compatibility promise.
 - Do not use any credentials or private data in this PoC. No multi-tenant,
   shared-host, remote-host or production security claim.
 
