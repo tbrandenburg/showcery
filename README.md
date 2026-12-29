@@ -1,22 +1,141 @@
 # Showcery
 
-Don't just tell. Show.
+**Turn answers into interfaces.**
 
-A standalone, model-independent MCP App for agent-generated interactive HTML,
-CSS and JavaScript. One tool (`visualize`), one static viewer, no secondary
-model, framework, or database.
+Showcery is an open-source, model-independent MCP App for generative UI.
+An agent can describe an idea, then illustrate it with interactive HTML, CSS,
+SVG, Canvas and JavaScript — right inside an MCP Apps chat.
 
-**Status: experimental developer preview (`0.1.0-alpha.1` candidate).** The
-approved alpha scope is disconnected Linux evaluation with synthetic data only.
-This is not a production sandbox or a claim of safe use in ordinary MCP Apps
-hosts. See [SECURITY.md](SECURITY.md) for the known failures and limitations.
-A GitHub prerelease requires final maintainer approval; npm publication and
-real-agent use remain blocked.
+[Developer preview v0.1.0-alpha.1](https://github.com/tbrandenburg/showcery/releases/tag/v0.1.0-alpha.1) ·
+[Try the offline demo](#try-the-developer-preview) ·
+[How it works](#how-it-works) ·
+[MIT license](LICENSE)
+
+> **Developer preview, not production-ready.** Supported evaluation is limited
+> to disconnected Linux fixtures using synthetic data, without credentials.
+> Ordinary networked hosts and real-agent use are not approved.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/agentilogue-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/agentilogue-light.png">
+  <img alt="An interactive queue capacity simulator embedded between assistant paragraphs in Agentilogue, with a chart, adjustable capacity and a zero-job backlog." src="docs/images/agentilogue-light.png">
+</picture>
+
+[Dark screenshot](docs/images/agentilogue-dark.png) ·
+[Light screenshot](docs/images/agentilogue-light.png) ·
+[Original CI evidence](https://github.com/tbrandenburg/showcery/actions/runs/52561846918)
+
+_Actual screenshots from a credential-free, experimental Agentilogue integration:
+the same synthetic widget switches themes without losing its state.
+The conversation and widget payload were supplied deterministically; this is
+not a supported host deployment or a live model-authored response._
+
+## Why Showcery?
+
+A chat answer can explain what happens when an API becomes overloaded.
+An interactive answer can let you change the arrival and service rates and
+watch the queue build or drain.
+
+Showcery aims to make that interaction available without requiring an
+application-specific component catalog, a secondary renderer model, or
+a new UI protocol.
+
+- **Explore:** interactive dependency graphs, simulations and what-if scenarios.
+- **Compose:** use ordinary web technologies rather than a fixed widget vocabulary.
+- **Stay in context:** a compatible host can embed the result between assistant
+  paragraphs rather than opening a separate dashboard.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A["Agent"] -->|"visualize(title, html)"| B["Showcery MCP server"]
+    B -->|"Validated tool result"| C["MCP Apps host"]
+    C -->|"Static UI resource + tool result"| D["Trusted Showcery viewer"]
+    D -->|"Nested sandbox"| E["Generated HTML · CSS · JS"]
+```
+
+One stdio tool. One static UI resource. No server-side execution of generated
+code, additional model, database or custom renderer framework.
+
+| Contract | Details |
+| --- | --- |
+| Tool | `visualize` |
+| Input | `title` (1–120 characters), `html` (up to 64 KiB UTF-8) |
+| Resource | `ui://showcery/visualize.html` |
+| Rendering | Self-contained inline HTML, CSS, SVG, Canvas and JavaScript |
+| Transport | Standard MCP Apps, stdio |
+
+The static viewer validates the final tool result and creates a nested opaque
+iframe. Generated code has no privileged bridge or intended direct network
+access; actual network containment is the host's responsibility. External assets
+and privileged callbacks are not supported. Text-only hosts receive a short
+fallback. No partial tool inputs are rendered. The current viewer height is
+fixed with internal scrolling.
+
+## Try the developer preview
+
+The supported alpha evaluation runs the real stdio tool, static viewer and
+official MCP Apps AppBridge in a disconnected Linux network namespace.
+Use a disposable workspace with no credentials or private data.
+
+Requires Bun 1.5.0, Node.js 22.13+ and Linux user/network namespace support.
+Install the pinned dependencies and Chromium before disconnecting:
+
+```sh
+git clone --branch v0.1.0-alpha.1 https://github.com/tbrandenburg/showcery.git
+cd showcery
+bun install --frozen-lockfile
+bunx playwright install chromium
+bun run build
+bun build tests/host.ts --target=browser --outfile=test-dist/host.js
+```
+
+Run the offline fixture:
+
+```sh
+SHOWCERY_OUTER_NETNS="$(readlink /proc/self/ns/net)" \
+  unshare --user --map-root-user --net \
+  node node_modules/@playwright/test/cli.js test tests/visual.spec.ts --workers=1
+```
+
+The fixture verifies that the namespace is different, loopback-only and has no
+IPv4 routes. If isolation cannot be established, stop. Do not substitute an
+ordinary networked host. Expect five passing synthetic fixtures and before/after
+screenshots in `test-results/` (chart, calculator, diagram, filterable table,
+Canvas simulation).
+
+For contract inspection, the build produces the entry point
+`node /absolute/path/to/showcery/dist/server.js`. It starts no HTTP server.
+The package is private and is not published to npm. Do not connect it to a
+credentialed agent or normal networked chat host.
+
+## What has been proven?
+
+- Real stdio contracts, strict validation, packaged smoke checks and interactive
+  disconnected visual fixtures.
+- Inline tool-result rendering in an experimental Agentilogue chat, using the
+  stock assistant-ui renderer and Codex App Server without model credentials.
+- Host theme propagation in both directions, preserving the nested widget state,
+  in the [theme experiment](https://github.com/tbrandenburg/showcery/actions/runs/52561846918).
+- Controlled restricted Chromium diagnostics with a host-response
+  `Connection-Allowlist: ()` header; the tested STUN and TURN connection
+  canaries dropped to zero.
+
+**What has not been proven:** actual production host enforcement, safe use in
+ordinary networked chats, unsupported-browser fail-closed behavior, broader
+network isolation, real model authorship or real-world product value. The
+ordinary unmitigated CI matrix remains red because WebRTC egress was observed.
+Firefox ignored the connection restriction; DNS, WebTransport and IPv6 remain
+unverified, and preconnect is inconclusive.
+
+See [Security and limitations](SECURITY.md), [isolation acceptance](https://github.com/tbrandenburg/showcery/issues/2)
+and [real-world PoC](https://github.com/tbrandenburg/showcery/issues/3).
+The diagnostics do not waive those gates.
 
 ## Development
 
-Requires Bun 1.5.0 and Node.js 22.13+. Run the development checks only in
-a disposable, uncredentialed test environment with synthetic data.
+In a disposable, uncredentialed test environment, run:
 
 ```sh
 bun install --frozen-lockfile
@@ -24,88 +143,19 @@ bunx playwright install chromium
 bun run check
 ```
 
-The ordinary check intentionally retains the known WebRTC isolation failure
-in the unmitigated browser matrix. Do not interpret functional checks as a
-security pass. See the offline visual experiment below for the supported alpha
-evaluation path.
+This checks formatting, strict typing, lint, build, real stdio contracts and
+browser behavior. The ordinary networked fixture intentionally retains its
+WebRTC failure; the checks must not be interpreted as a full security pass.
+The CI reference-host diagnostic exercises the restricted fixture and upstream
+MCP Apps basic host (`SHOWCERY_FIXTURE_ALLOWLIST=1` for the diagnostic).
+Only the disconnected visual job executes the five offline cases. Browser
+declaration checking remains enabled; lint prevents Node imports and globals
+in browser/shared code.
 
-For developers inspecting the MCP contract, `bun run build` produces the
-stdio entry point `node /absolute/path/to/showcery/dist/server.js`. No HTTP
-server is started. The package is private and is not published on npm.
-Do not connect it to a credentialed agent or a normal networked chat host.
+See [engineering rules](AGENTS.md). Bug reports and contributions are welcome
+within the experimental scope. Report security issues privately as described
+in [SECURITY.md](SECURITY.md).
 
-The tool takes a title (1–120 characters) and self-contained HTML (up to 64 KiB
-UTF-8). Inline SVG, CSS and JavaScript are supported; external assets and
-privileged callbacks are not. Text-only hosts receive a short fallback;
-the agent should explain the visualization in plain text where useful.
+## License
 
-The static resource is `ui://showcery/visualize.html`. Each tool result carries
-the dynamic content; the viewer creates an isolated nested iframe. The server
-does not execute generated scripts. No partial tool inputs are rendered.
-
-The browser test uses the official AppBridge against a real built resource and
-tool results fetched over stdio. It is not a full external-host compatibility
-claim. Initial widget height is fixed with internal scrolling; complete
-sandbox and host acceptance is tracked in #2, real-agent usefulness in #3.
-
-The browser type-check includes Node declarations only because the current MCP
-client's published types refer to `Buffer`. Lint rules prohibit Node imports
-and globals in browser/shared code; declaration checking remains enabled.
-
-## Isolation acceptance (issue #2)
-
-`bun run check` runs a real stdio client and Chromium AppBridge test host with
-a controlled loopback HTTP canary. Tests include independent widgets, partial
-and stale results, cancellation, teardown, theme and width changes, parent
-DOM/storage access, forged host messages, forms, external asset/network requests,
-popup/download attempts and frame navigation. A separate local UDP/STUN probe
-requires a positive control before interpreting a zero-packet result; SKIP
-means inconclusive, not acceptance.
-
-The reference-host CI also runs the existing AppBridge suite with the host-owned
-viewer response header `Connection-Allowlist: ()` (set
-`SHOWCERY_FIXTURE_ALLOWLIST=1` for the diagnostic). It then exercises the pinned
-upstream basic-host with and without the header and records HTTP, STUN UDP,
-TURN TCP and preconnect canary observations, plus an unsupported Firefox leg.
-The ordinary unmitigated matrix is intentionally retained; a successful
-restricted test does not make an unmitigated host safe.
-
-See SECURITY.md for the host policy and residual risks. The alpha release
-review requires passing functional, packed-package, disconnected visual and
-restricted reference diagnostics, with the default WebRTC failure and all
-unverified paths still visible. The restricted reference host is test evidence,
-not a supported deployment. Broader security acceptance (#2), real-agent
-validation (#3), and downstream integration remain separate decisions.
-
-## Offline visual experiment (issue #3)
-
-The separate `visual-fixtures` CI job runs five handwritten synthetic examples
-(chart, calculator, diagram, filterable table, Canvas simulation) through actual
-stdio MCP and the official AppBridge fixture in a disconnected Linux network
-namespace. It uploads before/after PNGs; the ordinary security matrix is unchanged.
-These screenshots and interaction assertions are fixture evidence only, not
-model-authorship, real-host, security or human product-value acceptance.
-
-### Evaluate the alpha
-
-Use a disposable Linux workspace without secrets or private data. Install the
-pinned dependencies and Chromium before disconnecting. The existing offline
-fixture is the supported evaluation path; it exercises the actual stdio tool,
-static viewer and interactive UI without a real model or chat integration.
-
-To repeat on Linux where user network namespaces are supported:
-
-```sh
-bun run build
-bun build tests/host.ts --target=browser --outfile=test-dist/host.js
-SHOWCERY_OUTER_NETNS="$(readlink /proc/self/ns/net)" \
-  unshare --user --map-root-user --net \
-  node node_modules/@playwright/test/cli.js test tests/visual.spec.ts --workers=1
-```
-
-The test validates that the namespace differs and exposes only loopback with
-no IPv4 routes. If isolation cannot be established, stop; do not run the fixtures
-in an ordinary networked host instead. Ordinary `bun run check` skips these five
-offline-only cases; the dedicated CI job must execute them. Look for five passing
-cases and before/after screenshots in `test-results/`. The real-agent portion
-of #3 remains blocked by broader #2 acceptance and explicit maintainer approval.
+[MIT](LICENSE).
