@@ -17,7 +17,7 @@ registerAppTool(
   {
     title: "Visualize",
     description:
-      "Show a useful interactive visualization in chat. Write self-contained HTML with inline CSS and JavaScript, SVG or Canvas. No network, external libraries or host access. Include a plain-text explanation in your response where appropriate. HTML limit: 64 KiB UTF-8.",
+      "Show a useful interactive visualization in chat. Write self-contained HTML with inline CSS and JavaScript, SVG or Canvas. No network, external libraries or host access. Adapt to the host's light or dark theme: prefer transparent backgrounds and CSS system colors, and use prefers-color-scheme for custom palettes. Do not hardcode a single theme. Include a plain-text explanation in your response where appropriate. HTML limit: 64 KiB UTF-8.",
     inputSchema: visualizeSchema,
     outputSchema: visualizeSchema,
     annotations: {
