@@ -143,5 +143,7 @@ for (const [index, call] of payload.calls.entries()) {
   await bridge.connect(
     new PostMessageTransport(frame.contentWindow, frame.contentWindow),
   );
-  frame.srcdoc = payload.resource;
+  const documentUrl = frame.dataset["documentUrl"];
+  if (documentUrl) frame.src = documentUrl;
+  else frame.srcdoc = payload.resource;
 }
