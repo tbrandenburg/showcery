@@ -205,8 +205,7 @@ test("reference host: connection allowlist and real MCP widget", async ({
           const response = await fetch("/__showcery_probe_count");
           return Number(await response.text());
         });
-        if (mode === "control")
-          speculativePositive = preconnectConnections > 0;
+        if (mode === "control") speculativePositive = preconnectConnections > 0;
         const evidence = {
           mode,
           runtime: activeBrowser.version(),
@@ -249,14 +248,16 @@ test("reference host: connection allowlist and real MCP widget", async ({
         await stop(host);
         if (udpBound) udp.close();
         await Promise.all(
-          [turn, preconnect].filter((server) => server.listening).map(
-            (server) =>
-              new Promise<void>((resolve) => {
-                server.close(() => {
-                  resolve();
-                });
-              }),
-          ),
+          [turn, preconnect]
+            .filter((server) => server.listening)
+            .map(
+              (server) =>
+                new Promise<void>((resolve) => {
+                  server.close(() => {
+                    resolve();
+                  });
+                }),
+            ),
         );
       }
     }
