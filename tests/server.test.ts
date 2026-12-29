@@ -15,6 +15,8 @@ await test(
     );
     try {
       assert.equal(client.getServerVersion()?.name, "showcery");
+      assert.ok(client.getServerCapabilities()?.tools);
+      assert.ok(client.getServerCapabilities()?.resources);
       const { tools } = await client.listTools();
       assert.equal(tools.length, 1);
       const tool = tools[0];
@@ -29,10 +31,15 @@ await test(
         [resourceUri],
       );
 
+      await assert.rejects(
+        client.readResource({ uri: "ui://showcery/unknown.html" }),
+      );
       const first = await client.readResource({ uri: resourceUri });
       const ui = first.contents[0];
       assert.ok(ui);
       assert.equal(ui.mimeType, RESOURCE_MIME_TYPE);
+      assert.ok("text" in ui && ui.text.length > 0);
+      assert.equal(first.contents.length, 1);
       assert.deepEqual(ui._meta?.["ui"], {
         csp: { connectDomains: [], resourceDomains: [], frameDomains: [] },
       });
@@ -70,7 +77,17 @@ await test(
           arguments: args,
         });
         assert.equal(result.isError, true);
+        assert.equal(result.structuredContent, undefined);
       }
+      const recovered = await client.callTool({
+        name: "visualize",
+        arguments: { title: "Recovered", html: "<p>OK</p>" },
+      });
+      assert.notEqual(recovered.isError, true);
+      assert.deepEqual(recovered.structuredContent, {
+        title: "Recovered",
+        html: "<p>OK</p>",
+      });
     } finally {
       await client.close();
     }
