@@ -1,4 +1,4 @@
-name: Showcery viewer delivery: Chromium versus WebKit
+name: Showcery viewer delivery - Chromium versus WebKit
 on:
   push:
     branches: [spike/agentilogue-showcery-inline]
