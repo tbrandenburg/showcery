@@ -1,355 +1,80 @@
-name: Disposable assistant-ui 0.16.1 sync validation
+name: Showcery inline chat regression (assistant-ui 0.16.1)
 on:
   push:
     branches: [spike/agentilogue-showcery-inline]
 permissions:
   contents: read
 jobs:
-  sync:
+  inline:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [control, restricted]
+    env:
+      MODE: ${{ matrix.mode }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: tbrandenburg/agentilogue
-          ref: 7e3b2f06a01d5558924fa94cc601dc1a1768867a
+          ref: cb193c2ea76f15a5a63dffde8f0ae1eea4dcc6b8
           path: agentilogue
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          repository: assistant-ui/assistant-ui
-          ref: 564d86e88a2bdba57ae549b051bc78e250d46f69
-          path: upstream
+          repository: tbrandenburg/showcery
+          ref: c43f1363625687c2d73d8d21a16dc2d7ad3ba28c
+          path: showcery
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24.22.1
-      - name: Apply reviewed upstream diff and release pins
-        working-directory: agentilogue
+      - name: Build and install released Showcery tarball
+        working-directory: showcery
         run: |
-          set -euo pipefail
-          test "$(git hash-object components/assistant-ui/elements/thread.aui.tsx)" = 5bed568444db194d8e55e4bf0daaae06f304b385
-          git apply --check <<'PATCH'
-          --- a/components/assistant-ui/elements/thread.aui.tsx
-          +++ b/components/assistant-ui/elements/thread.aui.tsx
-          @@ -155,7 +155,7 @@
-           
-           /**
-            * Optional component overrides for the thread. `AssistantMessage` and
-          - * `Welcome` replace whole sections; the message slots override tool calls,
-          + * `Welcome` replace whole sections; the message slots override content, tool calls,
-            * part groups, and the pending indicator. Tool UIs registered
-            * by name (toolkit `render`, `useAssistantDataUI`) take precedence over
-            * `ToolFallback`. When `TaskGroup` is set, tool calls that carry a nested
-          @@ -270,6 +270,25 @@
-               if (scrollTimeout.current) clearTimeout(scrollTimeout.current);
-               scrollTimeout.current = setTimeout(() => setIsScrolling(false), 700);
-             };
-          +  const viewportRef = useRef<HTMLDivElement>(null);
-          +  const footerRef = useRef<HTMLDivElement>(null);
-          +
-          +  useEffect(() => {
-          +    const viewport = viewportRef.current;
-          +    const footer = footerRef.current;
-          +    if (!viewport || !footer) return;
-          +
-          +    const measure = () => {
-          +      viewport.style.setProperty(
-          +        "--thread-footer-height",
-          +        `${footer.offsetHeight}px`,
-          +      );
-          +    };
-          +    const observer = new ResizeObserver(measure);
-          +    observer.observe(footer, { box: "border-box" });
-          +    measure();
-          +    return () => observer.disconnect();
-          +  }, []);
-           
-             return (
-               <ThreadPrimitive.Root
-          @@ -282,11 +301,12 @@
-                 }}
-               >
-                 <ThreadPrimitive.Viewport
-          +        ref={viewportRef}
-                   turnAnchor="top"
-                   data-slot="aui_thread-viewport"
-                   data-scrolling={isScrolling}
-                   onScroll={showScrollbarWhileScrolling}
-          -        className="aui-thread-scrollbar relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto scroll-smooth"
-          +        className="aui-thread-scrollbar relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto scroll-smooth has-[.aui-edit-composer-input:focus]:scroll-pb-(--thread-footer-height)"
-                 >
-                   <div
-                     className={cn(
-          @@ -309,6 +329,7 @@
-                     </div>
-           
-                     <ThreadPrimitive.ViewportFooter
-          +            ref={footerRef}
-                       className={cn(
-                         "aui-thread-viewport-footer bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
-                         !isEmpty && "sticky bottom-0 mt-auto rounded-t-(--composer-radius)",
-          @@ -365,7 +386,7 @@
-                 data-role={role}
-                 data-voice-run={position}
-                 className={cn(
-          -        "aui-spoken-message bg-muted/40 mx-2 px-3 py-1.5 [contain-intrinsic-size:auto_48px] [content-visibility:auto]",
-          +        "aui-spoken-message bg-muted/40 mx-2 px-3 py-1.5 contain-content",
-                   position === "single" && "rounded-xl py-2",
-                   position === "start" && "rounded-t-xl pt-2",
-                   position === "middle" && "-mt-6",
-          @@ -747,7 +768,7 @@
-               <MessagePrimitive.Root
-                 data-slot="aui_assistant-message-root"
-                 data-role="assistant"
-          -      className="fade-in slide-in-from-bottom-1 animate-in relative -mb-7.5 pb-7.5 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] motion-reduce:animate-none"
-          +      className="fade-in slide-in-from-bottom-1 animate-in relative -mb-7.5 pb-7.5 duration-150 contain-content motion-reduce:animate-none"
-               >
-                 <div
-                   data-slot="aui_assistant-message-content"
-          @@ -831,11 +852,19 @@
-           };
-           
-           const AssistantActionBar: FC = () => {
-          +  const visibility = useAuiState((s) =>
-          +    s.message.isLast ? "last" : s.message.isHovering ? "hovered" : "hidden",
-          +  );
-             return (
-               <ActionBarPrimitive.Root
-                 hideWhenRunning
-          -      autohide="not-last"
-          -      className="aui-assistant-action-bar-root text-muted-foreground animate-in fade-in col-start-3 row-start-2 -ms-1 flex gap-1 duration-200 motion-reduce:animate-none"
-          +      className={cn(
-          +        "aui-assistant-action-bar-root text-muted-foreground col-start-3 row-start-2 -ms-1 flex gap-1 transition-opacity duration-200 motion-reduce:transition-none",
-          +        visibility === "last" &&
-          +          "animate-in fade-in motion-reduce:animate-none",
-          +        visibility === "hidden" &&
-          +          "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100",
-          +      )}
-               >
-                 <ActionBarPrimitive.Copy asChild>
-                   <TooltipIconButton tooltip="Copy">
-          @@ -928,7 +957,7 @@
-             return (
-               <MessagePrimitive.Root
-                 data-slot="aui_user-message-root"
-          -      className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] motion-reduce:animate-none [&:where(>*)]:col-start-2"
-          +      className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 duration-150 contain-content motion-reduce:animate-none [&:where(>*)]:col-start-2"
-                 data-role="user"
-               >
-                 <UserMessageAttachments />
-          @@ -951,11 +980,15 @@
-           };
-           
-           const UserActionBar: FC = () => {
-          +  const visible = useAuiState((s) => s.message.isLast || s.message.isHovering);
-             return (
-               <ActionBarPrimitive.Root
-                 hideWhenRunning
-          -      autohide="not-last"
-          -      className="aui-user-action-bar-root flex flex-col items-end"
-          +      className={cn(
-          +        "aui-user-action-bar-root flex flex-col items-end transition-opacity duration-200 motion-reduce:transition-none",
-          +        !visible &&
-          +          "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100",
-          +      )}
-               >
-                 <ActionBarPrimitive.Edit asChild>
-                   <TooltipIconButton tooltip="Edit" className="aui-user-action-edit">
-          @@ -970,12 +1003,13 @@
-             return (
-               <MessagePrimitive.Root
-                 data-slot="aui_edit-composer-wrapper"
-          -      className="flex flex-col px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
-          +      className="flex flex-col px-2 contain-content"
-               >
-                 <ComposerPrimitive.Root className="aui-edit-composer-root border-foreground/10 focus-within:border-foreground/25 ms-auto flex w-full max-w-[85%] cursor-text flex-col rounded-(--composer-radius) border bg-(--composer-bg) transition-[border-color]">
-                   <ComposerPrimitive.Input
-                     className="aui-edit-composer-input text-foreground min-h-14 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base outline-none"
-                     autoFocus
-          +          aria-label="Edit message"
-                   />
-                   <div className="aui-edit-composer-footer mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">
-                     <ComposerPrimitive.Cancel asChild>
-          PATCH
-          git apply <<'PATCH'
-          --- a/components/assistant-ui/elements/thread.aui.tsx
-          +++ b/components/assistant-ui/elements/thread.aui.tsx
-          @@ -155,7 +155,7 @@
-           
-           /**
-            * Optional component overrides for the thread. `AssistantMessage` and
-          - * `Welcome` replace whole sections; the message slots override tool calls,
-          + * `Welcome` replace whole sections; the message slots override content, tool calls,
-            * part groups, and the pending indicator. Tool UIs registered
-            * by name (toolkit `render`, `useAssistantDataUI`) take precedence over
-            * `ToolFallback`. When `TaskGroup` is set, tool calls that carry a nested
-          @@ -270,6 +270,25 @@
-               if (scrollTimeout.current) clearTimeout(scrollTimeout.current);
-               scrollTimeout.current = setTimeout(() => setIsScrolling(false), 700);
-             };
-          +  const viewportRef = useRef<HTMLDivElement>(null);
-          +  const footerRef = useRef<HTMLDivElement>(null);
-          +
-          +  useEffect(() => {
-          +    const viewport = viewportRef.current;
-          +    const footer = footerRef.current;
-          +    if (!viewport || !footer) return;
-          +
-          +    const measure = () => {
-          +      viewport.style.setProperty(
-          +        "--thread-footer-height",
-          +        `${footer.offsetHeight}px`,
-          +      );
-          +    };
-          +    const observer = new ResizeObserver(measure);
-          +    observer.observe(footer, { box: "border-box" });
-          +    measure();
-          +    return () => observer.disconnect();
-          +  }, []);
-           
-             return (
-               <ThreadPrimitive.Root
-          @@ -282,11 +301,12 @@
-                 }}
-               >
-                 <ThreadPrimitive.Viewport
-          +        ref={viewportRef}
-                   turnAnchor="top"
-                   data-slot="aui_thread-viewport"
-                   data-scrolling={isScrolling}
-                   onScroll={showScrollbarWhileScrolling}
-          -        className="aui-thread-scrollbar relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto scroll-smooth"
-          +        className="aui-thread-scrollbar relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto scroll-smooth has-[.aui-edit-composer-input:focus]:scroll-pb-(--thread-footer-height)"
-                 >
-                   <div
-                     className={cn(
-          @@ -309,6 +329,7 @@
-                     </div>
-           
-                     <ThreadPrimitive.ViewportFooter
-          +            ref={footerRef}
-                       className={cn(
-                         "aui-thread-viewport-footer bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
-                         !isEmpty && "sticky bottom-0 mt-auto rounded-t-(--composer-radius)",
-          @@ -365,7 +386,7 @@
-                 data-role={role}
-                 data-voice-run={position}
-                 className={cn(
-          -        "aui-spoken-message bg-muted/40 mx-2 px-3 py-1.5 [contain-intrinsic-size:auto_48px] [content-visibility:auto]",
-          +        "aui-spoken-message bg-muted/40 mx-2 px-3 py-1.5 contain-content",
-                   position === "single" && "rounded-xl py-2",
-                   position === "start" && "rounded-t-xl pt-2",
-                   position === "middle" && "-mt-6",
-          @@ -747,7 +768,7 @@
-               <MessagePrimitive.Root
-                 data-slot="aui_assistant-message-root"
-                 data-role="assistant"
-          -      className="fade-in slide-in-from-bottom-1 animate-in relative -mb-7.5 pb-7.5 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] motion-reduce:animate-none"
-          +      className="fade-in slide-in-from-bottom-1 animate-in relative -mb-7.5 pb-7.5 duration-150 contain-content motion-reduce:animate-none"
-               >
-                 <div
-                   data-slot="aui_assistant-message-content"
-          @@ -831,11 +852,19 @@
-           };
-           
-           const AssistantActionBar: FC = () => {
-          +  const visibility = useAuiState((s) =>
-          +    s.message.isLast ? "last" : s.message.isHovering ? "hovered" : "hidden",
-          +  );
-             return (
-               <ActionBarPrimitive.Root
-                 hideWhenRunning
-          -      autohide="not-last"
-          -      className="aui-assistant-action-bar-root text-muted-foreground animate-in fade-in col-start-3 row-start-2 -ms-1 flex gap-1 duration-200 motion-reduce:animate-none"
-          +      className={cn(
-          +        "aui-assistant-action-bar-root text-muted-foreground col-start-3 row-start-2 -ms-1 flex gap-1 transition-opacity duration-200 motion-reduce:transition-none",
-          +        visibility === "last" &&
-          +          "animate-in fade-in motion-reduce:animate-none",
-          +        visibility === "hidden" &&
-          +          "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100",
-          +      )}
-               >
-                 <ActionBarPrimitive.Copy asChild>
-                   <TooltipIconButton tooltip="Copy">
-          @@ -928,7 +957,7 @@
-             return (
-               <MessagePrimitive.Root
-                 data-slot="aui_user-message-root"
-          -      className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] motion-reduce:animate-none [&:where(>*)]:col-start-2"
-          +      className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 duration-150 contain-content motion-reduce:animate-none [&:where(>*)]:col-start-2"
-                 data-role="user"
-               >
-                 <UserMessageAttachments />
-          @@ -951,11 +980,15 @@
-           };
-           
-           const UserActionBar: FC = () => {
-          +  const visible = useAuiState((s) => s.message.isLast || s.message.isHovering);
-             return (
-               <ActionBarPrimitive.Root
-                 hideWhenRunning
-          -      autohide="not-last"
-          -      className="aui-user-action-bar-root flex flex-col items-end"
-          +      className={cn(
-          +        "aui-user-action-bar-root flex flex-col items-end transition-opacity duration-200 motion-reduce:transition-none",
-          +        !visible &&
-          +          "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100",
-          +      )}
-               >
-                 <ActionBarPrimitive.Edit asChild>
-                   <TooltipIconButton tooltip="Edit" className="aui-user-action-edit">
-          @@ -970,12 +1003,13 @@
-             return (
-               <MessagePrimitive.Root
-                 data-slot="aui_edit-composer-wrapper"
-          -      className="flex flex-col px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
-          +      className="flex flex-col px-2 contain-content"
-               >
-                 <ComposerPrimitive.Root className="aui-edit-composer-root border-foreground/10 focus-within:border-foreground/25 ms-auto flex w-full max-w-[85%] cursor-text flex-col rounded-(--composer-radius) border bg-(--composer-bg) transition-[border-color]">
-                   <ComposerPrimitive.Input
-                     className="aui-edit-composer-input text-foreground min-h-14 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base outline-none"
-                     autoFocus
-          +          aria-label="Edit message"
-                   />
-                   <div className="aui-edit-composer-footer mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">
-                     <ComposerPrimitive.Cancel asChild>
-          PATCH
-          cp ../upstream/packages/ui/src/components/react/assistant-ui/elements/attachment.shared.tsx components/assistant-ui/upstream/elements/attachment.shared.tsx
-          test "$(git hash-object components/assistant-ui/upstream/elements/attachment.shared.tsx)" = 3f207944b4788e5e441c1878b5f640a19d31396b
-          test "$(git hash-object ../upstream/packages/ui/src/components/react/assistant-ui/elements/thread.aui.tsx)" = b2dea619f23afe576bd8f5b1150859d7176f55d6
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          p=Path('package.json')
-          d=json.loads(p.read_text())
-          d['dependencies']['@assistant-ui/react']='0.16.1'
-          d['dependencies']['assistant-stream']='0.3.66'
-          d['overrides'].update({'@assistant-ui/core':'0.3.48','@assistant-ui/store':'0.3.27','@assistant-ui/tap':'0.9.30','assistant-stream':'0.3.66'})
-          p.write_text(json.dumps(d,indent=2)+'\n')
-          p=Path('docs/assistant-ui-source.json')
-          d=json.loads(p.read_text())
-          d['upstream'].update(commit='564d86e88a2bdba57ae549b051bc78e250d46f69', tag='@assistant-ui/react@0.16.1')
-          next(e for e in d['files'] if e['path'].endswith('/attachment.shared.tsx'))['upstreamBlob']='3f207944b4788e5e441c1878b5f640a19d31396b'
-          d['patchedFiles'][0]['upstreamBlob']='b2dea619f23afe576bd8f5b1150859d7176f55d6'
-          p.write_text(json.dumps(d,indent=2)+'\n')
-          PY
-      - name: Regenerate lock and validate copied source
-        working-directory: agentilogue
-        run: |
-          npm install -g bun@1.4.4
-          bun install --lockfile-only
+          npm install -g bun@1.5.0
           bun install --frozen-lockfile
-          bunx --no-install oxfmt components/assistant-ui/elements/thread.aui.tsx
-          bun -e 'import {formattedDigest} from "./scripts/assistant-ui-drift.ts"; import {readFileSync,writeFileSync} from "node:fs"; const p="docs/assistant-ui-source.json"; const m=JSON.parse(readFileSync(p,"utf8")); const f=m.patchedFiles[0]; f.formattedSha256=await formattedDigest(readFileSync(f.path,"utf8"),f.path); writeFileSync(p,JSON.stringify(m,null,2)+"\n");'
-          make assistant-ui-upstream-check
-          bun run typecheck
+          bun run build
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/showcery-app"
+          npm install --prefix "$RUNNER_TEMP/showcery-app" --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/showcery-0.1.0-alpha.1.tgz"
+      - name: Install pinned Agentilogue and Codex
+        working-directory: agentilogue
+        run: |
+          npm install -g bun@1.4.4 @openai/codex@0.180.0
+          bun install --frozen-lockfile
+          codex --version
+          bunx playwright install --with-deps chromium
+      - name: Adapt only the disposable existing spike
+        working-directory: agentilogue
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          def edit(path, old, new):
+              p=Path(path); s=p.read_text(); assert s.count(old)==1, (path, old); p.write_text(s.replace(old,new))
+          edit('lib/agent/codex-app-server-spike/http.ts', 'const FIXTURE_SERVER = "fixture";','const FIXTURE_SERVER = "showcery";')
+          edit('lib/agent/codex-app-server-spike/http.ts', 'const FIXTURE_TOOL = "show_counter";','const FIXTURE_TOOL = "visualize";')
+          edit('lib/agent/codex-app-server-spike/http.ts', 'const fixture = path.join(process.cwd(), "lib/agent/codex-app-server-spike/fixture-server.ts");', 'const fixture = process.env.SHOWCERY_TEST_ENTRY;\n    if (!fixture) throw new Error("missing packed Showcery entry");')
+          edit('lib/agent/codex-app-server-spike/gateway.ts', 'const result = await callTool(session.threadId, server, tool, {});', "const result = await callTool(session.threadId, server, tool, {\"title\":\"Queue capacity simulator\",\"html\":\"<style>\\n:root{color-scheme:light dark;font:14px system-ui;color:CanvasText;background:Canvas}\\n*{box-sizing:border-box}body{margin:0;padding:12px}\\nmain{max-width:760px;margin:auto}h2{font-size:17px;margin:0 0 3px}\\n.sub{font-size:12px;color:GrayText;margin:0 0 12px}\\n.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}\\nlabel{display:flex;flex-direction:column;font-weight:600;gap:4px;font-size:12px}\\nselect{font:inherit;padding:5px;border:1px solid GrayText;border-radius:6px;color:CanvasText;background:Canvas}\\nsvg{display:block;width:100%;height:142px;margin:5px 0}\\n.grid{stroke:GrayText;stroke-opacity:.25}text{fill:CanvasText;font-size:11px}\\n#series{fill:none;stroke:#3987e8;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}\\n.metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px}.metric{border:1px solid GrayText;border-radius:7px;padding:8px}\\n.metric small{display:block;color:GrayText;font-size:11px}.metric strong{display:block;font-size:22px;line-height:1.2}\\n#trend[data-state=\\\"grow\\\"]{color:#c35c18}#trend[data-state=\\\"clear\\\"]{color:#218466}\\n.note{font-size:11px;color:GrayText;margin:8px 0 0}\\n</style>\\n<main>\\n<h2>Queue capacity: 10-second outlook</h2>\\n<p class=\\\"sub\\\">Start with 4 waiting jobs. Adjust arrival and service rates.</p>\\n<div class=\\\"controls\\\">\\n<label>Arrivals per second<select id=\\\"arrivals\\\"><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option></select></label>\\n<label>Service capacity<select id=\\\"capacity\\\"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>\\n</div>\\n<svg viewBox=\\\"0 0 480 155\\\" role=\\\"img\\\" aria-label=\\\"Queue backlog over time\\\">\\n<g class=\\\"grid\\\"><path d=\\\"M37 18H468 M37 52H468 M37 86H468 M37 120H468\\\"/></g>\\n<g><text x=\\\"28\\\" y=\\\"23\\\" text-anchor=\\\"end\\\">60</text><text x=\\\"28\\\" y=\\\"57\\\" text-anchor=\\\"end\\\">40</text><text x=\\\"28\\\" y=\\\"91\\\" text-anchor=\\\"end\\\">20</text><text x=\\\"28\\\" y=\\\"125\\\" text-anchor=\\\"end\\\">0</text><text x=\\\"37\\\" y=\\\"139\\\">0s</text><text x=\\\"244\\\" y=\\\"139\\\">5s</text><text x=\\\"468\\\" y=\\\"139\\\" text-anchor=\\\"end\\\">10s</text></g>\\n<polyline id=\\\"series\\\"/><circle id=\\\"endpoint\\\" r=\\\"4\\\" fill=\\\"#3987e8\\\"/>\\n</svg>\\n<div class=\\\"metrics\\\" aria-live=\\\"polite\\\">\\n<div class=\\\"metric\\\"><small>Final backlog</small><strong id=\\\"backlog\\\"></strong></div>\\n<div class=\\\"metric\\\"><small>Queue trend</small><strong id=\\\"trend\\\"></strong></div>\\n</div><p class=\\\"note\\\">Capacity equal to arrivals stops growth; spare capacity drains the queue.</p>\\n</main>\\n<script>\\nconst arrivals=document.getElementById('arrivals'),capacity=document.getElementById('capacity'),series=document.getElementById('series'),end=document.getElementById('endpoint'),backlog=document.getElementById('backlog'),trend=document.getElementById('trend');\\nfunction draw(){const a=Number(arrivals.value),c=Number(capacity.value);let n=4;const rows=[n];for(let i=0;i<10;i++){n=Math.max(0,n+a-c);rows.push(n)}const xy=rows.map((n,i)=>[37+i*43.1,120-n*1.7]);series.setAttribute('points',xy.map(p=>p.join(',')).join(' '));const last=xy.at(-1);end.setAttribute('cx',String(last[0]));end.setAttribute('cy',String(last[1]));backlog.textContent=String(n);trend.textContent=a>c?'Growing':a===c?'Stable':'Draining';trend.dataset.state=a>c?'grow':'clear';document.querySelector('svg').setAttribute('aria-label','Queue backlog: '+rows.join(', '))}\\narrivals.addEventListener('change',draw);capacity.addEventListener('change',draw);draw();\\n</script>\"});")
+          edit('app/spikes/codex-mcp-apps/projection.ts', 'const content: Content[] = [', 'const fixturePreview = !!part && view.prompt === undefined;\n  const content: Content[] = [\n    ...(fixturePreview ? [{ type: "text" as const, text: '+json.dumps("At five arrivals and four completions per second, the backlog grows by one job every second. Start with four waiting jobs and explore the next ten seconds:")+' }] : []),')
+          edit('app/spikes/codex-mcp-apps/projection.ts', '...(part ? [appPart(part)] : outcomePart(view)),', '...(part ? [appPart(part)] : outcomePart(view)),\n    ...(fixturePreview ? [{ type: "text" as const, text: '+json.dumps("Try raising capacity to six. It drains the starting backlog in four seconds, while capacity five only prevents further growth.")+' }] : []),')
+          edit('app/spikes/codex-mcp-apps/projection.ts', '...(view.prompt ? [{ id: "user", role: "user" as const, content: view.prompt }] : []),', '...(view.prompt ? [{ id: "user", role: "user" as const, content: view.prompt }] : fixturePreview ? [{ id: "user", role: "user" as const, content: '+json.dumps("Our API handles four jobs per second, but traffic might increase to five. Can you show me what happens to the queue and what capacity I need?")+' }] : []),')
+          edit('tests/e2e/codex-mcp-apps-spike.mjs', 'import assert from "node:assert/strict";', "import assert from \"node:assert/strict\";\nimport { createSocket } from \"node:dgram\";\nimport { networkInterfaces } from \"node:os\";\nimport { createServer as createHttpServer } from \"node:http\";\nimport { writeFile } from \"node:fs/promises\";")
+          edit('tests/e2e/codex-mcp-apps-spike.mjs', 'await positiveLeg();\nawait authLeg();\nawait negativeLeg();', "\nconst inlineLeg = async () => {\n  const dev = await startServer(\"showcery-inline\", \"dev\", true);\n  stops.push(dev.stop);\n  const browser = await chromium.launch({ channel: \"chromium\" });\n  const chromiumVersion = browser.version();\n  let guestCrashed = false;\n  const shots = \".playwright-mcp\";\n  await mkdir(shots, { recursive: true });\n  const page = await browser.newPage({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1, colorScheme: null });\n  page.on(\"crash\", () => { guestCrashed = true; console.log(\"BROWSER_PAGE_CRASH\"); });\n  const shims = [];\n  const methods = [];\n  let started;\n  page.on(\"request\", req => {\n    if (req.url().includes(\"/api/spikes/codex-mcp-apps\")) methods.push(JSON.parse(req.postData()).method);\n  });\n  page.on(\"response\", async res => {\n    if (res.url().includes(\"/api/spikes/codex-mcp-apps\") && res.request().postData()?.includes('\"spike/start\"')) {\n      const body = await res.json().catch(() => undefined);\n      if (body?.part) {\n        started = {serverId:body.part.serverId, toolName:body.part.toolName, resourceUri:body.part.resourceUri, title:body.part.output?.structuredContent?.title};\n      }\n    }\n  });\n  page.on(\"console\", msg => { if (msg.type() === \"error\") console.log(\"BROWSER_ERROR\", msg.text().slice(0,350)); });\n  page.on(\"pageerror\", err => console.log(\"PAGE_ERROR\", err.message.slice(0,350)));\n  try {\n    await page.route(/^https:\\/\\/[^/]+\\.scf\\.auiusercontent\\.com\\/[^?#]*shim\\.html(?:\\?|$)/, async route => {\n      const response = await route.fetch();\n      const headers = response.headers();\n      const original = headers[\"connection-allowlist\"] ?? null;\n      assert.equal(response.status(), 200);\n      if (process.env.MODE === \"restricted\") headers[\"connection-allowlist\"] = \"()\";\n      shims.push({original, delivered: headers[\"connection-allowlist\"] ?? null, status: response.status()});\n      await route.fulfill({response, headers});\n    });\n    await page.goto(dev.base + \"/spikes/codex-mcp-apps\");\n    const outer = page.getByTestId(\"codex-thread\").frameLocator(\"iframe\").first();\n    const guest = outer.frameLocator(\"#visualization\");\n    await guest.locator(\"#backlog\").filter({hasText:/^14$/}).waitFor({timeout:90000});\n    assert.deepEqual(started, {serverId:\"showcery\",toolName:\"visualize\",resourceUri:\"ui://showcery/visualize.html\",title:\"Queue capacity simulator\"});\n    assert.equal(await outer.locator(\"#visualization\").getAttribute(\"sandbox\"), \"allow-scripts\");\n    await page.getByText(\"Our API handles four jobs per second\", {exact:false}).waitFor();\n    await page.getByText(\"At five arrivals and four completions\", {exact:false}).waitFor();\n    await page.getByText(\"Try raising capacity to six\", {exact:false}).waitFor();\n    const expectTheme = async (theme) => {\n      await outer.locator(\"html\").evaluate((root) => root.style.colorScheme);\n      await outer.locator('html[style*=\"color-scheme: '+theme+'\"]').waitFor({timeout:15000});\n      const deadline=Date.now()+10000;\n      let observed;\n      do {\n        observed=await guest.locator(\"html\").evaluate(root=>({dark:matchMedia(\"(prefers-color-scheme: dark)\").matches,background:getComputedStyle(root).backgroundColor,color:getComputedStyle(root).color}));\n        if(observed.dark===(theme===\"dark\")) break;\n        await new Promise(resolve=>setTimeout(resolve,200));\n      } while(Date.now()<deadline);\n      console.log(\"THEME_EVIDENCE\",JSON.stringify({theme,...observed,wrapperScheme:await outer.locator(\"html\").evaluate(root=>getComputedStyle(root).colorScheme),iframeScheme:await outer.locator(\"#visualization\").evaluate(frame=>getComputedStyle(frame).colorScheme),hostPrefersDark:await page.evaluate(()=>matchMedia(\"(prefers-color-scheme: dark)\").matches)}));\n      assert.equal(observed.dark,theme===\"dark\",\"nested guest color preference must follow host\");\n      return observed;\n    };\n    assert.equal(await page.evaluate(()=>matchMedia(\"(prefers-color-scheme: dark)\").matches),false,\"opposite OS/browser color preference\");\n    assert.equal(await page.locator(\"html\").evaluate(root=>root.classList.contains(\"dark\")),true);\n    const dark=await expectTheme(\"dark\");\n    const before = await guest.locator(\"#series\").getAttribute(\"points\");\n    await page.screenshot({path:shots+\"/inline-before.png\", fullPage:true});\n    await guest.locator(\"#capacity\").selectOption(\"6\");\n    await guest.locator(\"#backlog\").filter({hasText:/^0$/}).waitFor();\n    assert.equal(await guest.locator(\"#trend\").textContent(),\"Draining\");\n    assert.notEqual(await guest.locator(\"#series\").getAttribute(\"points\"),before);\n    await new Promise(resolve=>setTimeout(resolve,1500));\n    assert.equal(await guest.locator(\"#backlog\").textContent(),\"0\",\"polls must not reset selection\");\n    assert.equal(await guest.locator(\"#capacity\").inputValue(),\"6\");\n    await page.screenshot({path:shots+\"/inline-after.png\", fullPage:true});\n    const changedSeries=await guest.locator(\"#series\").getAttribute(\"points\");\n    await guest.locator(\"html\").evaluate(root=>root.dataset.themeIdentity=\"keep\");\n    await page.locator(\"html\").evaluate(root=>root.classList.remove(\"dark\"));\n    const light=await expectTheme(\"light\");\n    assert.notEqual(light.background,dark.background,\"guest system background must change\");\n    assert.notEqual(light.color,dark.color,\"guest system foreground must change\");\n    assert.equal(await guest.locator(\"#capacity\").inputValue(),\"6\");\n    assert.equal(await guest.locator(\"#backlog\").textContent(),\"0\");\n    assert.equal(await guest.locator(\"#series\").getAttribute(\"points\"),changedSeries);\n    assert.equal(await guest.locator(\"html\").getAttribute(\"data-theme-identity\"),\"keep\");\n    await page.screenshot({path:shots+\"/inline-light.png\",fullPage:true});\n    await page.locator(\"html\").evaluate(root=>root.classList.add(\"dark\"));\n    const restored=await expectTheme(\"dark\");\n    assert.deepEqual(restored,dark);\n    assert.equal(await guest.locator(\"#capacity\").inputValue(),\"6\");\n    assert.equal(await guest.locator(\"#backlog\").textContent(),\"0\");\n    assert.equal(await guest.locator(\"html\").getAttribute(\"data-theme-identity\"),\"keep\");\n    await page.screenshot({path:shots+\"/inline-dark.png\",fullPage:true});\n    console.log(\"PASS live theme roundtrip without resetting nested widget state\");\n    assert(shims.length>0,\"No actual hosted shim observed\");\n    assert(shims.every(s=>s.delivered===(process.env.MODE===\"restricted\"?\"()\":null)));\n    assert(methods.includes(\"mcp-apps/read-resource\"));\n    assert(!methods.includes(\"spike/turn\"),\"credential-free deterministic leg only\");\n    console.log(\"PASS inline rendering and interaction before network probes\");\n    // Run receiver-side probes in the actual nested Showcery guest, not the outer renderer.\n    const address = Object.values(networkInterfaces()).flat().find(item=>item&&item.family===\"IPv4\"&&!item.internal)?.address;\n    assert(address,\"Local IPv4 interface required for positive control\");\n    const udp = createSocket(\"udp4\");\n    let udpPackets=0, guestHits=0, hostHits=0, turnTcpConnections=0;\n    const turn=createServer(socket=>{turnTcpConnections++;socket.destroy();});\n    udp.on(\"message\",()=>{udpPackets++;});\n    const http=createHttpServer((req,res)=>{\n      if(req.url===\"/guest\")guestHits++;\n      if(req.url===\"/host\")hostHits++;\n      res.writeHead(200,{\"Access-Control-Allow-Origin\":\"*\",\"Connection\":\"close\"});res.end(\"canary\");\n    });\n    try {\n      await new Promise((resolve,reject)=>{udp.once(\"error\",reject);udp.bind(0,address,resolve);});\n      await new Promise((resolve,reject)=>{http.once(\"error\",reject);http.listen(0,\"127.0.0.1\",resolve);});\n      await new Promise((resolve,reject)=>{turn.once(\"error\",reject);turn.listen(0,address,resolve);});\n      const receiver=\"http://127.0.0.1:\"+http.address().port;\n      const hostFetch=(await fetch(receiver+\"/host\")).ok;\n      let result;\n      let probeError = null;\n      try {\n        result=await guest.locator(\"body\").evaluate(async(_el,{url,stun,turn})=>{\n        let parentDenied=false;try{void parent.document;}catch{parentDenied=true;}\n        const fetched=await fetch(url,{signal:AbortSignal.timeout(3000)}).then(r=>r.ok,()=>false);\n        let rtc=\"attempted\";let pc;\n        try {\n          pc=new RTCPeerConnection({iceServers:[{urls:stun},{urls:turn,username:\"fixture\",credential:\"fixture\"}]});\n          pc.createDataChannel(\"probe\");await pc.setLocalDescription(await pc.createOffer());\n          await new Promise(resolve=>setTimeout(resolve,5000));\n        }catch(e){rtc=String(e);}finally{pc?.close();}\n        return {fetched,rtc,parentDenied,guestScheme:location.protocol,origin:self.origin};\n      },{url:receiver+\"/guest\",stun:\"stun:\"+address+\":\"+udp.address().port,turn:\"turn:\"+address+\":\"+turn.address().port+\"?transport=tcp\"});\n      } catch (error) {\n        probeError = String(error);\n        // Keep the receiver alive for the original observation window even if the guest crashes.\n        await new Promise(resolve => setTimeout(resolve, 5000));\n      }\n      const evidence={mode:process.env.MODE,channel:\"chromium\",chromium:chromiumVersion,shims,server:started,methods,initialBacklog:14,changedBacklog:0,capacity:6,hostFetch,hostHits,guestHits,udpPackets,turnTcpConnections,guestCrashed,probeCompleted:!!result,probeError,...result};\n      console.log(\"SHOWCERY_INLINE_EVIDENCE\",JSON.stringify(evidence));\n      await writeFile(shots+\"/evidence.json\",JSON.stringify(evidence,null,2));\n      assert.equal(probeError,null,\"Nested WebRTC evaluation did not complete; receiver counts are diagnostic only\");\n      assert.equal(guestCrashed,false,\"Guest crashed during probe\");\n      assert.equal(result.parentDenied,true);\n      assert.equal(result.origin,\"null\");\n      assert.equal(hostFetch,true);\n      assert.equal(hostHits,1);\n      assert.equal(result.fetched,false);\n      assert.equal(guestHits,0);\n      assert.equal(result.rtc,\"attempted\");\n      if(process.env.MODE===\"control\"){assert(udpPackets>0,\"Missing STUN positive control\");assert(turnTcpConnections>0,\"Missing TURN TCP positive control\");}\n      else {assert.equal(udpPackets,0,\"Restricted nested guest STUN egress\");assert.equal(turnTcpConnections,0,\"Restricted nested guest TURN egress\");}\n    } finally {await Promise.all([new Promise(resolve=>udp.close(resolve)),new Promise(resolve=>http.close(resolve)),new Promise(resolve=>turn.close(resolve))]);}\n    await page.goto(\"about:blank\");\n    console.log(\"PASS actual packed Showcery through Codex and stock Thread, deterministic conversation, no model credentials\");\n  } catch(error) {\n    await page.screenshot({path:shots+\"/failure.png\",fullPage:true}).catch(()=>undefined);\n    console.log(\"DIAGNOSTIC\",JSON.stringify({started,methods,shims,frames:page.frames().map(f=>({name:f.name(),url:f.url().split(\"?\")[0]}))}));\n    throw error;\n  } finally {await browser.close();dev.stop();}\n};\nawait inlineLeg();\nawait negativeLeg();\n")
+          PY
+          node --check tests/e2e/codex-mcp-apps-spike.mjs
           git diff --stat
-          git diff -- package.json docs/assistant-ui-source.json
-          mkdir -p "$RUNNER_TEMP/sync"
-          cp --parents package.json bun.lock docs/assistant-ui-source.json components/assistant-ui/elements/thread.aui.tsx components/assistant-ui/upstream/elements/attachment.shared.tsx "$RUNNER_TEMP/sync"
+      - name: Run stock Thread and control/restricted diagnostics (no model)
+        working-directory: agentilogue
+        run: |
+          env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CI=1 MODE="$MODE" SHOWCERY_TEST_ENTRY="$RUNNER_TEMP/showcery-app/node_modules/showcery/dist/server.js" node tests/e2e/codex-mcp-apps-spike.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
         with:
-          name: reviewed-assistant-ui-sync
-          path: ${{ runner.temp }}/sync
-          if-no-files-found: error
+          name: showcery-inline-theme-${{ matrix.mode }}
+          path: agentilogue/.playwright-mcp/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30
