@@ -10,6 +10,8 @@ import { expect, firefox, test } from "@playwright/test";
 // Showcery host. The scratch checkout adds a conditional response header.
 const referenceHost = process.env["SHOWCERY_REFERENCE_HOST"];
 test.skip(!referenceHost, "Run the reference-host diagnostic job");
+// Use full Chromium rather than the headless shell for browser resource hints.
+test.use({ channel: "chromium" });
 
 async function ready(url: string): Promise<void> {
   await expect
@@ -149,7 +151,7 @@ test("reference host: connection allowlist and real MCP widget", async ({
           ? `
           const targets=${turns};
           const hint=document.createElement('link');
-          hint.rel='preconnect';hint.href=targets.preconnect;document.head.append(hint);
+          hint.rel='preconnect';hint.crossOrigin='anonymous';hint.href=targets.preconnect;document.head.append(hint);
           (async()=>{
             let pc;
             try {
