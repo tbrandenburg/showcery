@@ -51,8 +51,16 @@ popup/download attempts and frame navigation. A separate local UDP/STUN probe
 requires a positive control before interpreting a zero-packet result; SKIP
 means inconclusive, not acceptance.
 
-This is not a complete network firewall. See SECURITY.md for residual risks.
-Issue #2 remains a maintainer decision; #3 is blocked until that decision.
+The reference-host CI also runs the existing AppBridge suite with the host-owned
+viewer response header `Connection-Allowlist: ()` (set
+`SHOWCERY_FIXTURE_ALLOWLIST=1` for the diagnostic). It then exercises the pinned
+upstream basic-host with and without the header and records HTTP, STUN UDP,
+TURN TCP and preconnect canary observations, plus an unsupported Firefox leg.
+The ordinary unmitigated matrix is intentionally retained; a successful
+restricted test does not make an unmitigated host safe.
+
+See SECURITY.md for the required host policy and residual risks. Issue #2
+remains a maintainer decision; #3 is blocked until that decision.
 
 ## Offline visual experiment (issue #3)
 
