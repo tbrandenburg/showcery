@@ -1,8 +1,10 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createSocket } from "node:dgram";
+import { writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, firefox, test } from "@playwright/test";
 
 // An opt-in experiment with the upstream MCP Apps basic-host, not a new
 // Showcery host. The scratch checkout adds a conditional response header.
@@ -34,12 +36,23 @@ async function stop(child: ChildProcess): Promise<void> {
   });
 }
 
+async function listen(server: Server, address: string): Promise<number> {
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, address, resolve);
+  });
+  const bound = server.address();
+  if (!bound || typeof bound === "string")
+    throw new Error("Missing local TCP listener");
+  return bound.port;
+}
+
 test("reference host: connection allowlist and real MCP widget", async ({
   browser,
 }, testInfo) => {
-  test.setTimeout(120_000);
-  console.log("Chromium", browser.version());
+  test.setTimeout(180_000);
   if (!referenceHost) throw new Error("Missing scratch reference host");
+  expect(Number(browser.version().split(".")[0])).toBeGreaterThanOrEqual(152);
   let address: string | undefined;
   try {
     address = Object.values(networkInterfaces())
@@ -71,12 +84,31 @@ test("reference host: connection allowlist and real MCP widget", async ({
     ],
     { stdio: "inherit" },
   );
+  let unsupported: Awaited<ReturnType<typeof firefox.launch>> | undefined;
   try {
     await ready("http://127.0.0.1:3001/healthz");
-    for (const enforced of [false, true]) {
-      const mode = enforced ? "restricted" : "control";
+    if (process.env["SHOWCERY_TEST_FIREFOX"] === "1")
+      unsupported = await firefox.launch();
+    const modes = ["control", "restricted"];
+    if (unsupported) modes.push("unsupported-firefox");
+    let speculativePositive = false;
+    for (const mode of modes) {
+      const isUnsupported = mode === "unsupported-firefox";
+      const enforced = mode !== "control";
+      const activeBrowser = isUnsupported ? unsupported : browser;
+      if (!activeBrowser) throw new Error("Missing test browser");
       const udp = createSocket("udp4");
       let packets = 0;
+      let turnConnections = 0;
+      let preconnectConnections = 0;
+      const turn = createServer((socket) => {
+        turnConnections++;
+        socket.destroy();
+      });
+      const preconnect = createServer((socket) => {
+        preconnectConnections++;
+        socket.destroy();
+      });
       udp.on("message", () => {
         packets++;
       });
@@ -89,12 +121,22 @@ test("reference host: connection allowlist and real MCP widget", async ({
         },
         stdio: "inherit",
       });
-      const page = await browser.newPage();
+      const page = await activeBrowser.newPage();
+      let udpBound = false;
       try {
-        if (address) {
+        let turns = "";
+        if (address && !isUnsupported) {
           await new Promise<void>((resolve, reject) => {
             udp.once("error", reject);
             udp.bind(0, address, resolve);
+          });
+          udpBound = true;
+          const port = await listen(turn, address);
+          const speculativePort = await listen(preconnect, "127.0.0.1");
+          turns = JSON.stringify({
+            stun: `stun:${address}:${String(udp.address().port)}`,
+            turn: `turn:${address}:${String(port)}?transport=tcp`,
+            preconnect: `http://127.0.0.1:${String(speculativePort)}`,
           });
         }
         await ready("http://127.0.0.1:8080");
@@ -103,21 +145,28 @@ test("reference host: connection allowlist and real MCP widget", async ({
         await expect(
           page.getByRole("combobox", { name: "Tool", exact: true }),
         ).toHaveValue("visualize", { timeout: 20_000 });
-        const rtc = address
+        const rtc = turns
           ? `
-          try {
-          const pc = new RTCPeerConnection({iceServers:[{urls:"stun:${address}:${String(udp.address().port)}"}]});
-          pc.createDataChannel('probe');
-          pc.createOffer().then(offer=>pc.setLocalDescription(offer)).then(()=>{
-            setTimeout(()=>{pc.close();document.querySelector('#rtc').textContent='done'},1500);
-          }).catch(()=>{pc.close();document.querySelector('#rtc').textContent='failed'});
-          } catch {document.querySelector('#rtc').textContent='failed'}
+          const targets=${turns};
+          const hint=document.createElement('link');
+          hint.rel='preconnect';hint.href=targets.preconnect;document.head.append(hint);
+          (async()=>{
+            let pc;
+            try {
+              pc=new RTCPeerConnection({iceServers:[{urls:targets.stun},{urls:targets.turn,username:'fixture',credential:'fixture'}]});
+              pc.createDataChannel('probe');
+              await pc.setLocalDescription(await pc.createOffer());
+              await new Promise(resolve=>setTimeout(resolve,5000));
+              document.querySelector('#rtc').textContent='done';
+            } catch {document.querySelector('#rtc').textContent='failed'}
+            finally {pc?.close()}
+          })();
         `
-          : "document.querySelector('#rtc').textContent='no local UDP interface'";
+          : "document.querySelector('#rtc').textContent='not tested'";
         await page.getByRole("textbox", { name: "Input", exact: true }).fill(
           JSON.stringify({
             title: "Reference host proof",
-            html: `<button id="inc">Count: 0</button><p id="rtc">pending</p><script>document.getElementById('inc').onclick=()=>document.getElementById('inc').textContent='Count: 1';${rtc}</script>`,
+            html: `<button id="inc">Count: 0</button><p id="rtc">pending</p><p id="http">pending</p><script>document.getElementById('inc').onclick=()=>document.getElementById('inc').textContent='Count: 1';fetch('http://localhost:8081/__showcery_probe').then(()=>document.querySelector('#http').textContent='allowed',()=>document.querySelector('#http').textContent='blocked');${rtc}</script>`,
           }),
         );
         const sandboxResponse = page.waitForResponse((response) =>
@@ -138,40 +187,81 @@ test("reference host: connection allowlist and real MCP widget", async ({
         await expect(
           guest.getByRole("button", { name: "Count: 1" }),
         ).toBeVisible();
+        await expect(guest.locator("#http")).toHaveText("blocked");
         await expect(guest.locator("#rtc")).toHaveText(
-          /done|failed|no local UDP interface/,
+          turns ? "done" : "not tested",
         );
-        // Same-origin proxy fetch is allowed by its CSP. This tests that the
-        // new host response header independently prevents it.
+        // A same-origin proxy fetch is allowed by its CSP. Verify actual
+        // receiver hits through the independent trusted host count endpoint.
         const proxyFetch = await outer.locator("body").evaluate(async () => {
           try {
-            const response = await fetch("/sandbox.html?probe=1");
+            const response = await fetch("/__showcery_probe");
             return response.ok;
           } catch {
             return false;
           }
         });
-        expect(proxyFetch).toBe(!enforced);
-        console.log(
-          `${mode}: proxy fetch=${String(proxyFetch)}, guest UDP packets=${address ? String(packets) : "SKIP (no interface)"}`,
+        const httpHits = await page.evaluate(async () => {
+          const response = await fetch("/__showcery_probe_count");
+          return Number(await response.text());
+        });
+        if (mode === "control")
+          speculativePositive = preconnectConnections > 0;
+        const evidence = {
+          mode,
+          runtime: activeBrowser.version(),
+          header: response.headers()["connection-allowlist"] ?? null,
+          proxyFetch,
+          httpHits,
+          udpPackets: turns ? packets : null,
+          turnTcpConnections: turns ? turnConnections : null,
+          preconnectConnections: turns ? preconnectConnections : null,
+          preconnectPositiveControl: speculativePositive,
+        };
+        console.log("REFERENCE_EVIDENCE", JSON.stringify(evidence));
+        await writeFile(
+          testInfo.outputPath(`reference-${mode}.json`),
+          JSON.stringify(evidence, null, 2),
         );
-        if (address) {
-          if (enforced) expect(packets).toBe(0);
-          else expect(packets).toBeGreaterThan(0);
-        }
         await page.screenshot({
           path: testInfo.outputPath(`reference-${mode}.png`),
           fullPage: true,
         });
+        const allowsProxy = !enforced || isUnsupported;
+        expect(proxyFetch).toBe(allowsProxy);
+        expect(httpHits).toBe(allowsProxy ? 1 : 0);
+        if (turns) {
+          if (enforced) {
+            expect(packets).toBe(0);
+            expect(turnConnections).toBe(0);
+            expect(preconnectConnections).toBe(0);
+          } else {
+            expect(packets).toBeGreaterThan(0);
+            expect(turnConnections).toBeGreaterThan(0);
+          }
+        }
+        // Firefox's ignored header is negative compatibility evidence,
+        // never a supported configuration.
         await page.getByTitle("Close").click();
         await expect(page.locator("iframe")).toHaveCount(0);
       } finally {
         await page.close();
         await stop(host);
-        udp.close();
+        if (udpBound) udp.close();
+        await Promise.all(
+          [turn, preconnect].filter((server) => server.listening).map(
+            (server) =>
+              new Promise<void>((resolve) => {
+                server.close(() => {
+                  resolve();
+                });
+              }),
+          ),
+        );
       }
     }
   } finally {
+    await unsupported?.close();
     await stop(gateway);
   }
 });
