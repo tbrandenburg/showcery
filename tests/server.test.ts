@@ -23,6 +23,7 @@ await test(
       const tool = tools[0];
       assert.ok(tool);
       assert.equal(tool.name, "visualize");
+      assert.match(tool.description ?? "", /prefers-color-scheme/);
       assert.equal(tool.inputSchema["additionalProperties"], false);
       assert.deepEqual(tool._meta?.["ui"], { resourceUri });
 
