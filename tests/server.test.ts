@@ -15,6 +15,7 @@ await test(
     );
     try {
       assert.equal(client.getServerVersion()?.name, "showcery");
+      assert.equal(client.getServerVersion()?.version, "0.1.0-alpha.1");
       assert.ok(client.getServerCapabilities()?.tools);
       assert.ok(client.getServerCapabilities()?.resources);
       const { tools } = await client.listTools();

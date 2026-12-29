@@ -6,12 +6,17 @@ A standalone, model-independent MCP App for agent-generated interactive HTML,
 CSS and JavaScript. One tool (`visualize`), one static viewer, no secondary
 model, framework, or database.
 
-**Status: trusted-local development PoC only.** See [SECURITY.md](SECURITY.md).
-Real-world use and publication are blocked on the acceptance gate in issue #2.
+**Status: experimental developer preview (`0.1.0-alpha.1` candidate).** The
+approved alpha scope is disconnected Linux evaluation with synthetic data only.
+This is not a production sandbox or a claim of safe use in ordinary MCP Apps
+hosts. See [SECURITY.md](SECURITY.md) for the known failures and limitations.
+A GitHub prerelease requires final maintainer approval; npm publication and
+real-agent use remain blocked.
 
 ## Development
 
-Requires Bun 1.5.0 and Node.js 22.13+.
+Requires Bun 1.5.0 and Node.js 22.13+. Run the development checks only in
+a disposable, uncredentialed test environment with synthetic data.
 
 ```sh
 bun install --frozen-lockfile
@@ -19,9 +24,15 @@ bunx playwright install chromium
 bun run check
 ```
 
-For a local development MCP Apps host, build with `bun run build` and configure
-its stdio MCP server command as `node /absolute/path/to/showcery/dist/server.js`.
-No HTTP server is started. The project is not yet published on npm.
+The ordinary check intentionally retains the known WebRTC isolation failure
+in the unmitigated browser matrix. Do not interpret functional checks as a
+security pass. See the offline visual experiment below for the supported alpha
+evaluation path.
+
+For developers inspecting the MCP contract, `bun run build` produces the
+stdio entry point `node /absolute/path/to/showcery/dist/server.js`. No HTTP
+server is started. The package is private and is not published on npm.
+Do not connect it to a credentialed agent or a normal networked chat host.
 
 The tool takes a title (1–120 characters) and self-contained HTML (up to 64 KiB
 UTF-8). Inline SVG, CSS and JavaScript are supported; external assets and
@@ -59,8 +70,12 @@ TURN TCP and preconnect canary observations, plus an unsupported Firefox leg.
 The ordinary unmitigated matrix is intentionally retained; a successful
 restricted test does not make an unmitigated host safe.
 
-See SECURITY.md for the required host policy and residual risks. Issue #2
-remains a maintainer decision; #3 is blocked until that decision.
+See SECURITY.md for the host policy and residual risks. The alpha release
+review requires passing functional, packed-package, disconnected visual and
+restricted reference diagnostics, with the default WebRTC failure and all
+unverified paths still visible. The restricted reference host is test evidence,
+not a supported deployment. Broader security acceptance (#2), real-agent
+validation (#3), and downstream integration remain separate decisions.
 
 ## Offline visual experiment (issue #3)
 
@@ -70,6 +85,13 @@ stdio MCP and the official AppBridge fixture in a disconnected Linux network
 namespace. It uploads before/after PNGs; the ordinary security matrix is unchanged.
 These screenshots and interaction assertions are fixture evidence only, not
 model-authorship, real-host, security or human product-value acceptance.
+
+### Evaluate the alpha
+
+Use a disposable Linux workspace without secrets or private data. Install the
+pinned dependencies and Chromium before disconnecting. The existing offline
+fixture is the supported evaluation path; it exercises the actual stdio tool,
+static viewer and interactive UI without a real model or chat integration.
 
 To repeat on Linux where user network namespaces are supported:
 
@@ -82,6 +104,8 @@ SHOWCERY_OUTER_NETNS="$(readlink /proc/self/ns/net)" \
 ```
 
 The test validates that the namespace differs and exposes only loopback with
-no IPv4 routes. Ordinary `bun run check` skips these five offline-only cases;
-the dedicated CI job must execute them. The real-agent portion of #3 remains
-blocked by #2 and explicit maintainer approval.
+no IPv4 routes. If isolation cannot be established, stop; do not run the fixtures
+in an ordinary networked host instead. Ordinary `bun run check` skips these five
+offline-only cases; the dedicated CI job must execute them. Look for five passing
+cases and before/after screenshots in `test-results/`. The real-agent portion
+of #3 remains blocked by broader #2 acceptance and explicit maintainer approval.

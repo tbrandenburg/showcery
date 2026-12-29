@@ -9,7 +9,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { resourceUri, visualizeSchema } from "./contracts.js";
 
-const server = new McpServer({ name: "showcery", version: "0.1.0" });
+const server = new McpServer({ name: "showcery", version: "0.1.0-alpha.1" });
 
 registerAppTool(
   server,
