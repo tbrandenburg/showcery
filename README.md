@@ -58,13 +58,11 @@ flowchart TD
 One stdio tool. One static UI resource. No server-side execution of generated
 code, additional model, database or custom renderer framework.
 
-| Contract | Details |
-| --- | --- |
-| Tool | `visualize` |
-| Input | `title` (1–120 characters), `html` (up to 64 KiB UTF-8) |
-| Resource | `ui://showcery/visualize.html` |
-| Rendering | Self-contained inline HTML, CSS, SVG, Canvas and JavaScript |
-| Transport | Standard MCP Apps, stdio |
+- **Tool:** `visualize`
+- **Input:** `title` (1–120 characters), `html` (up to 64 KiB UTF-8)
+- **Resource:** `ui://showcery/visualize.html`
+- **Rendering:** self-contained inline HTML, CSS, SVG, Canvas and JavaScript
+- **Transport:** standard MCP Apps, stdio
 
 The static viewer validates the final tool result and creates a nested opaque
 iframe. Generated code has no privileged bridge or intended direct network
