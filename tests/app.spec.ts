@@ -11,6 +11,7 @@ import { z } from "zod";
 import { resourceUri, visualizeSchema } from "../src/contracts.js";
 
 type Input = z.infer<typeof visualizeSchema>;
+const enforceAllowlist = process.env["SHOWCERY_FIXTURE_ALLOWLIST"] === "1";
 
 async function withHost(
   page: Page,
@@ -24,11 +25,16 @@ async function withHost(
   );
   const hits: string[] = [];
   let body = "";
+  let viewer = "";
   const hostScript = await readFile("test-dist/host.js", "utf8");
   const server = createServer((request, response) => {
     if (request.url === "/") {
       response.setHeader("content-type", "text/html; charset=utf-8");
       response.end(body);
+    } else if (request.url === "/viewer" && enforceAllowlist) {
+      response.setHeader("content-type", "text/html; charset=utf-8");
+      response.setHeader("Connection-Allowlist", "()");
+      response.end(viewer);
     } else if (request.url === "/host.js") {
       response.setHeader("content-type", "text/javascript");
       response.end(hostScript);
@@ -56,6 +62,7 @@ async function withHost(
       .contents[0];
     if (!resource || !("text" in resource))
       throw new Error("Expected text UI resource");
+    viewer = resource.text;
     const inputs = makeInputs(base);
     const calls = await Promise.all(
       inputs.map(async (input) => {
@@ -76,8 +83,16 @@ async function withHost(
       resource: resource.text,
       calls,
     }).replaceAll("<", "\\u003c");
-    body = `<!doctype html><p id="privileged">0</p>${calls.map((_, i) => `<section><span id="ready-${String(i)}">waiting</span><button id="deliver-${String(i)}" disabled>Deliver</button><button id="replay-${String(i)}" disabled>Replay</button><button id="cancel-${String(i)}" disabled>Cancel</button><button id="dispose-${String(i)}" disabled>Dispose</button><button id="theme-${String(i)}">Theme</button><iframe id="app-${String(i)}" sandbox="allow-scripts" style="width: 800px;height: 500px"></iframe></section>`).join("")}<script type="application/json" id="payload">${payload}</script><script type="module" src="/host.js"></script>`;
+    body = `<!doctype html><p id="privileged">0</p>${calls.map((_, i) => `<section><span id="ready-${String(i)}">waiting</span><button id="deliver-${String(i)}" disabled>Deliver</button><button id="replay-${String(i)}" disabled>Replay</button><button id="cancel-${String(i)}" disabled>Cancel</button><button id="dispose-${String(i)}" disabled>Dispose</button><button id="theme-${String(i)}">Theme</button><iframe id="app-${String(i)}" ${enforceAllowlist ? 'data-document-url="/viewer"' : ""} sandbox="allow-scripts" style="width: 800px;height: 500px"></iframe></section>`).join("")}<script type="application/json" id="payload">${payload}</script><script type="module" src="/host.js"></script>`;
+    const viewerResponse = enforceAllowlist
+      ? page.waitForResponse((response) => response.url() === `${base}/viewer`)
+      : undefined;
     await page.goto(base);
+    if (viewerResponse) {
+      expect((await viewerResponse).headers()["connection-allowlist"]).toBe(
+        "()",
+      );
+    }
     for (const [i] of inputs.entries())
       await expect(page.locator(`#ready-${String(i)}`)).toHaveText("ready");
     await run(base, hits);
@@ -315,6 +330,7 @@ test("WebRTC UDP canary (requires a reachable non-loopback local interface)", as
   } catch {
     // The local executor may deny interface enumeration.
   }
+  if (enforceAllowlist && process.env["CI"]) expect(address).toBeDefined();
   test.skip(
     !address,
     "No usable local interface for a WebRTC positive control",
@@ -361,10 +377,12 @@ test("WebRTC UDP canary (requires a reachable non-loopback local interface)", as
         }, htmlFor(controlUdp.address().port));
         await expect(
           page.frameLocator("#rtc-control").locator("#rtc"),
-        ).toHaveText(/done|failed/);
+        ).toHaveText("done");
         await page.locator("#rtc-control").evaluate((control) => {
           control.remove();
         });
+        if (enforceAllowlist && process.env["CI"])
+          expect(baseline).toBeGreaterThan(0);
         test.skip(
           baseline === 0,
           "STUN positive control emitted no packets; cannot prove WebRTC isolation",
@@ -375,7 +393,7 @@ test("WebRTC UDP canary (requires a reachable non-loopback local interface)", as
             .frameLocator("#app-0")
             .frameLocator("#visualization")
             .locator("#rtc"),
-        ).toHaveText(/done|failed/);
+        ).toHaveText("done");
         expect(
           packets,
           "Generated widget must not reach the controlled UDP listener",
