@@ -21,3 +21,89 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       - run: bun run check
+  visual-fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - run: npm install --global bun@1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run build && bun build tests/host.ts --target=browser --outfile=test-dist/host.js
+      - name: Run offline visual fixtures in a separate network namespace
+        run: |
+          sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env \
+            PATH="$PATH" HOME="$HOME" SHOWCERY_OUTER_NETNS="$(readlink /proc/self/ns/net)" \
+            node node_modules/@playwright/test/cli.js test tests/visual.spec.ts --workers=1
+      - name: Upload before/after screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: showcery-visual-fixtures
+          path: test-results/**/*.png
+          if-no-files-found: error
+  reference-host-allowlist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - run: npm install --global bun@1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium firefox
+      - name: Run existing acceptance with host policy on the viewer response
+        run: SHOWCERY_FIXTURE_ALLOWLIST=1 bun run check
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: modelcontextprotocol/ext-apps
+          ref: 7ddbd2d16feb3ed9150b58e02dbc19bb36f069b0 # v2.2.0
+          path: .tmp/upstream-reference
+          persist-credentials: false
+      - name: Prepare disposable upstream reference host
+        run: |
+          cp -R .tmp/upstream-reference/examples/basic-host reference-host-spike
+          cd reference-host-spike
+          npm pkg set "dependencies.@modelcontextprotocol/ext-apps=2.2.0" "devDependencies.supergateway=4.5.0"
+          npm install --ignore-scripts --no-audit --no-fund
+          npm ls --depth=0 > dependencies.txt
+          INPUT=index.html node_modules/.bin/vite build
+          INPUT=sandbox.html node_modules/.bin/vite build
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("serve.ts")
+          s = p.read_text()
+          needle = '  res.setHeader("Content-Security-Policy", cspHeader);'
+          assert s.count(needle) == 1
+          s = s.replace(needle, needle + '\n  if (process.env.SHOWCERY_ALLOWLIST === "1") res.setHeader("Connection-Allowlist", "()");')
+          needle = "sandboxApp.use((_req, res) => {"
+          assert s.count(needle) == 1
+          s = s.replace(needle, '''let probeHits = 0;
+          sandboxApp.get("/__showcery_probe", (_req, res) => { probeHits++; res.send("canary"); });
+          hostApp.get("/__showcery_probe_count", (_req, res) => res.send(String(probeHits)));
+          ''' + needle)
+          for name in ('HOST_PORT', 'SANDBOX_PORT'):
+              needle = f'.listen({name}, (err)'
+              assert s.count(needle) == 1
+              s = s.replace(needle, f'.listen({name}, "127.0.0.1", (err)')
+          p.write_text(s)
+          PY
+      - name: Probe browser-native host restriction
+        run: |
+          SHOWCERY_REFERENCE_HOST="$(realpath reference-host-spike)" \
+            SHOWCERY_TEST_FIREFOX=1 \
+            bunx playwright test tests/reference-host.spec.ts --workers=1
+      - name: Upload reference-host evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: reference-host-allowlist
+          path: |
+            test-results/reference-host*/**/*.png
+            test-results/reference-host*/**/*.json
+            reference-host-spike/dependencies.txt
+          if-no-files-found: error

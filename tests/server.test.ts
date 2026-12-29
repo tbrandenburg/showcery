@@ -14,11 +14,16 @@ await test(
       new StdioClientTransport({ command: "node", args: ["dist/server.js"] }),
     );
     try {
+      assert.equal(client.getServerVersion()?.name, "showcery");
+      assert.equal(client.getServerVersion()?.version, "0.1.0-alpha.1");
+      assert.ok(client.getServerCapabilities()?.tools);
+      assert.ok(client.getServerCapabilities()?.resources);
       const { tools } = await client.listTools();
       assert.equal(tools.length, 1);
       const tool = tools[0];
       assert.ok(tool);
       assert.equal(tool.name, "visualize");
+      assert.equal(tool.inputSchema["additionalProperties"], false);
       assert.deepEqual(tool._meta?.["ui"], { resourceUri });
 
       const { resources } = await client.listResources();
@@ -27,10 +32,24 @@ await test(
         [resourceUri],
       );
 
+      await assert.rejects(
+        client.readResource({ uri: "ui://showcery/unknown.html" }),
+      );
       const first = await client.readResource({ uri: resourceUri });
-      assert.deepEqual(first.contents[0]?.mimeType, RESOURCE_MIME_TYPE);
+      const ui = first.contents[0];
+      assert.ok(ui);
+      assert.equal(ui.mimeType, RESOURCE_MIME_TYPE);
+      assert.ok("text" in ui && ui.text.length > 0);
+      assert.equal(first.contents.length, 1);
+      assert.deepEqual(ui._meta?.["ui"], {
+        csp: { connectDomains: [], resourceDomains: [], frameDomains: [] },
+      });
 
-      for (const html of ["<svg></svg>", "<button>Click</button>"]) {
+      for (const html of [
+        "<svg></svg>",
+        "<button>Click</button>",
+        "é".repeat(maxHtmlBytes / 2),
+      ]) {
         const result = await client.callTool({
           name: "visualize",
           arguments: { title: "Demo", html },
@@ -47,6 +66,8 @@ await test(
       assert.deepEqual(await client.readResource({ uri: resourceUri }), first);
 
       for (const args of [
+        { title: "Demo" },
+        { title: "Demo", html: " " },
         { title: "", html: "x" },
         { title: "Demo", html: "x", extra: true },
         { title: "Demo", html: "é".repeat(maxHtmlBytes / 2 + 1) },
@@ -57,7 +78,17 @@ await test(
           arguments: args,
         });
         assert.equal(result.isError, true);
+        assert.equal(result.structuredContent, undefined);
       }
+      const recovered = await client.callTool({
+        name: "visualize",
+        arguments: { title: "Recovered", html: "<p>OK</p>" },
+      });
+      assert.notEqual(recovered.isError, true);
+      assert.deepEqual(recovered.structuredContent, {
+        title: "Recovered",
+        html: "<p>OK</p>",
+      });
     } finally {
       await client.close();
     }
