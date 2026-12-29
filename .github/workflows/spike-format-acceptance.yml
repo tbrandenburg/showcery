@@ -1,0 +1,34 @@
+name: Restricted acceptance scratch preflight
+on:
+  push:
+    branches: [spike/restricted-acceptance-evidence]
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: npm install --global bun@1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run format:fix && git diff
+      - run: bun run typecheck && bun run lint && bun run build && bun run test
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: formatted-source
+          path: |
+            tests/app.spec.ts
+            tests/host.ts
+            tests/reference-host.spec.ts
+            tests/server.test.ts
+            README.md
+            SECURITY.md
+            .github/workflows/ci.yml
+          include-hidden-files: true
+          if-no-files-found: error
