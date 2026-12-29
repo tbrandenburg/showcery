@@ -61,7 +61,8 @@ jobs:
             const address=Object.values(networkInterfaces()).flat().find(item=>item&&item.family==="IPv4"&&!item.internal)?.address;
             assert(address,"Local IPv4 interface required for positive control");
             const udp=createSocket("udp4");
-            let packets=0, guestHits=0, hostHits=0;
+            let packets=0, guestHits=0, hostHits=0, turnConnections=0;
+            const turn=createServer(socket=>{turnConnections++;socket.destroy();});
             udp.on("message",()=>{packets++;});
             const http=createHttpServer((req,res)=>{
               if(req.url==="/guest")guestHits++;
@@ -72,22 +73,23 @@ jobs:
             try {
               await new Promise((resolve,reject)=>{udp.once("error",reject);udp.bind(0,address,resolve);});
               await new Promise((resolve,reject)=>{http.once("error",reject);http.listen(0,"127.0.0.1",resolve);});
+              await new Promise((resolve,reject)=>{turn.once("error",reject);turn.listen(0,address,resolve);});
               const base="http://127.0.0.1:"+http.address().port;
               const hostFetch=(await fetch(base+"/host")).ok;
-              const result=await frame.locator("body").evaluate(async(_el,{url,stun})=>{
+              const result=await frame.locator("body").evaluate(async(_el,{url,stun,turn})=>{
                 const fetched=await fetch(url,{signal:AbortSignal.timeout(3000)}).then(r=>r.ok,()=>false);
                 let rtc="attempted";
                 let pc;
                 try {
-                  pc=new RTCPeerConnection({iceServers:[{urls:stun}]});
+                  pc=new RTCPeerConnection({iceServers:[{urls:stun},{urls:turn,username:"fixture",credential:"fixture"}]});
                   pc.createDataChannel("probe");
                   await pc.setLocalDescription(await pc.createOffer());
-                  await new Promise(resolve=>setTimeout(resolve,2500));
+                  await new Promise(resolve=>setTimeout(resolve,5000));
                 } catch(e) {rtc=String(e);} finally {pc?.close();}
                 return {fetched,rtc,guestScheme:location.protocol,origin:location.origin};
-              },{url:base+"/guest",stun:"stun:"+address+":"+udp.address().port});
+              },{url:base+"/guest",stun:"stun:"+address+":"+udp.address().port,turn:"turn:"+address+":"+turn.address().port+"?transport=tcp"});
               const evidence={mode:process.env.MODE,chromium:browser.version(),shims:observedShims,
-                hostFetch,hostHits,guestHits,udpPackets:packets,...result};
+                hostFetch,hostHits,guestHits,udpPackets:packets,turnTcpConnections:turnConnections,...result};
               console.log("SCF_ALLOWLIST_EVIDENCE",JSON.stringify(evidence));
               await writeFile(shots+"/scf-network-evidence.json",JSON.stringify(evidence,null,2));
               await page.screenshot({path:shots+"/scf-network-probe.png"});
@@ -100,10 +102,15 @@ jobs:
               assert.equal(hostHits,1);
               assert.equal(result.fetched,false);
               assert.equal(guestHits,0);
-              if(process.env.MODE==="control")assert(packets>0,"No WebRTC positive control");
-              else assert.equal(packets,0,"WebRTC escaped proposed shim response policy");
+              if(process.env.MODE==="control") {
+                assert(packets>0,"No WebRTC UDP positive control");
+                assert(turnConnections>0,"No TURN TCP positive control");
+              } else {
+                assert.equal(packets,0,"WebRTC UDP escaped proposed shim response policy");
+                assert.equal(turnConnections,0,"TURN TCP escaped proposed shim response policy");
+              }
             } finally {
-              await Promise.all([new Promise(resolve=>udp.close(resolve)),new Promise(resolve=>http.close(resolve))]);
+              await Promise.all([new Promise(resolve=>udp.close(resolve)),new Promise(resolve=>http.close(resolve)),new Promise(resolve=>turn.close(resolve))]);
             }
           }''')
           replace('    const page = await browser.newPage();\n    const requests = [];','    const page = await browser.newPage();\n    await instrumentShim(page);\n    const requests = [];')
