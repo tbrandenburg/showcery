@@ -90,7 +90,7 @@ test("reference host: connection allowlist and real MCP widget", async ({
   try {
     await ready("http://127.0.0.1:3001/healthz");
     if (process.env["SHOWCERY_TEST_FIREFOX"] === "1")
-      unsupported = await firefox.launch();
+      unsupported = await firefox.launch({ channel: "firefox" });
     const modes = ["control", "restricted"];
     if (unsupported) modes.push("unsupported-firefox");
     let speculativePositive = false;
