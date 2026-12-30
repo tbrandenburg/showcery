@@ -62,7 +62,7 @@ for (const fixture of visualFixtures) {
       // Same official AppBridge host fixture as the HTTP security suite, but
       // supplied offline over Playwright's pipe, no loopback server required.
       await page.setContent(
-        `<p id="privileged" hidden>0</p><span id="ready-0">waiting</span>${buttons}<iframe id="app-0" ${fixture.height === undefined ? "" : 'data-auto-resize="true"'} sandbox="allow-scripts" style="display:block;width:800px;height:400px;border:0"></iframe><script type="application/json" id="payload">${payload}</script>`,
+        `<p id="privileged" hidden>0</p><span id="ready-0">waiting</span>${buttons}<iframe id="app-0" data-auto-resize="true" sandbox="allow-scripts" style="display:block;width:800px;height:400px;border:0"></iframe><script type="application/json" id="payload">${payload}</script>`,
       );
       await page.addScriptTag({
         type: "module",
@@ -82,31 +82,23 @@ for (const fixture of visualFixtures) {
         const outer = app.locator("html");
         return outer.evaluate((el) => el.scrollHeight <= el.clientHeight);
       };
-      if (fixture.height !== undefined) {
-        const height = fixture.height;
-        await expect(app.locator("#visualization")).toHaveCSS(
-          "height",
-          `${String(height)}px`,
-        );
-        await expect
-          .poll(() => wrapper.evaluate((el) => el.clientHeight))
-          .toBeGreaterThan(height);
-        await expect.poll(outerFits).toBe(true);
-      }
       const expectFits = async () => {
-        expect(
-          await frame.locator("html").evaluate((element) => ({
-            horizontal: element.scrollWidth > element.clientWidth,
-            vertical: element.scrollHeight > element.clientHeight,
-          })),
-        ).toEqual({ horizontal: false, vertical: false });
+        await expect
+          .poll(() =>
+            frame.locator("html").evaluate((element) => ({
+              horizontal: element.scrollWidth > element.clientWidth,
+              vertical: element.scrollHeight > element.clientHeight,
+            })),
+          )
+          .toEqual({ horizontal: false, vertical: false });
+        await expect.poll(outerFits).toBe(true);
       };
-      if (showcase) await expectFits();
+      await expectFits();
       await capture.screenshot({
         path: testInfo.outputPath(`${fixture.id}-before.png`),
       });
       await fixture.exercise(frame);
-      if (showcase) await expectFits();
+      await expectFits();
       await capture.screenshot({
         path: testInfo.outputPath(`${fixture.id}-after.png`),
       });
@@ -123,9 +115,6 @@ for (const fixture of visualFixtures) {
         );
         // Ensure the selected examples fit the narrow viewer.
         await expectFits();
-        if (fixture.height !== undefined) {
-          await expect.poll(outerFits).toBe(true);
-        }
         await wrapper.screenshot({
           path: testInfo.outputPath(`${fixture.id}-narrow.png`),
         });

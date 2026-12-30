@@ -15,13 +15,17 @@ multi-user deployment are not approved.
 | Agent → Node server          | Malformed input, oversized HTML, code execution                                       | Strict Zod input and result, 64 KiB UTF-8 limit, data only, no execution                             |
 | Host → trusted viewer        | Partial, malformed, cancelled, repeated or stale result                               | Official App SDK source checks, validate result, one terminal result per app instance                |
 | Viewer → generated document  | DOM, cookies, storage, privileged browser APIs                                        | Opaque-origin nested iframe, only scripts allowed, explicit sensitive permissions denied             |
-| Generated document → host    | Forged model/tool requests, context mutation, link requests, unrelated widget changes | No generated-code bridge; SDK transport must validate exact frame source                             |
+| Generated document → host    | Forged model/tool requests, context mutation, link requests, unrelated widget changes | Only bounded, resize-only child messages; SDK transport must validate exact frame source             |
 | Generated document → network | Requests, external assets, forms, nested frames, and navigation                       | Restrictive CSP on trusted outer viewer, inherited by srcdoc and restated in child; no domain grants |
 | Host → local runtime         | Incorrect sandbox/CSP, credential exposure, untrusted host                            | Host must enforce MCP Apps transport, isolation and policy; do not install on uncertified hosts      |
 
 The Node process does not execute generated code or read arbitrary files. Its
 only UI resource is the built static viewer. The host owns the outer MCP Apps
-sandbox; Showcery owns the nested sandbox. The same constant UI resource may
+sandbox; Showcery owns the nested sandbox. The nested iframe may report only
+its own requested height (120–1440 CSS pixels). The viewer checks the exact
+source window, opaque origin, strict message shape and bounds, coalesces updates,
+and never forwards child messages to the host. This is a layout hint, not trusted
+content or a resource-exhaustion control. The same constant UI resource may
 be used by many independent tool executions.
 
 ## Host network requirement

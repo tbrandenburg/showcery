@@ -83,7 +83,7 @@ async function withHost(
       resource: resource.text,
       calls,
     }).replaceAll("<", "\\u003c");
-    body = `<!doctype html><p id="privileged">0</p>${calls.map((_, i) => `<section><span id="ready-${String(i)}">waiting</span><button id="deliver-${String(i)}" disabled>Deliver</button><button id="replay-${String(i)}" disabled>Replay</button><button id="cancel-${String(i)}" disabled>Cancel</button><button id="dispose-${String(i)}" disabled>Dispose</button><button id="theme-${String(i)}">Theme</button><iframe id="app-${String(i)}" ${enforceAllowlist ? 'data-document-url="/viewer"' : ""} sandbox="allow-scripts" style="width: 800px;height: 500px"></iframe></section>`).join("")}<script type="application/json" id="payload">${payload}</script><script type="module" src="/host.js"></script>`;
+    body = `<!doctype html><p id="privileged">0</p>${calls.map((_, i) => `<section><span id="ready-${String(i)}">waiting</span><button id="deliver-${String(i)}" disabled>Deliver</button><button id="replay-${String(i)}" disabled>Replay</button><button id="cancel-${String(i)}" disabled>Cancel</button><button id="dispose-${String(i)}" disabled>Dispose</button><button id="theme-${String(i)}">Theme</button><iframe id="app-${String(i)}" data-auto-resize="true" ${enforceAllowlist ? 'data-document-url="/viewer"' : ""} sandbox="allow-scripts" style="width: 800px;height: 500px"></iframe></section>`).join("")}<script type="application/json" id="payload">${payload}</script><script type="module" src="/host.js"></script>`;
     const viewerResponse = enforceAllowlist
       ? page.waitForResponse((response) => response.url() === `${base}/viewer`)
       : undefined;
@@ -116,7 +116,7 @@ test("two actual tool results stay independent; partial, replay and teardown", a
       {
         title: "Diagram",
         height: 200,
-        html: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="20" fill="red"/></svg>',
+        html: '<svg width="100" height="100" viewBox="0 0 100 100"><circle cx="50" cy="50" r="20" fill="red"/></svg>',
       },
       {
         title: "Counter",
@@ -139,11 +139,11 @@ test("two actual tool results stay independent; partial, replay and teardown", a
       await expect(second.getByRole("status")).toHaveText("Counter");
       await expect(first.locator("#visualization")).toHaveCSS(
         "height",
-        "200px",
+        "120px",
       );
       await expect(second.locator("#visualization")).toHaveCSS(
         "height",
-        "360px",
+        "120px",
       );
       await expect(second.locator("html")).toHaveCSS("color-scheme", "light");
       await page.locator("#theme-1").click();
@@ -173,7 +173,7 @@ test("two actual tool results stay independent; partial, replay and teardown", a
       await expect(first.getByRole("status")).toHaveText("Diagram");
       await expect(first.locator("#visualization")).toHaveCSS(
         "height",
-        "200px",
+        "120px",
       );
       await expect(
         first.frameLocator("#visualization").locator("circle"),
@@ -184,6 +184,105 @@ test("two actual tool results stay independent; partial, replay and teardown", a
       await expect(
         widget.getByRole("button", { name: "Count: 1" }),
       ).toBeVisible();
+    },
+  );
+});
+
+test("content grows and shrinks with width and interaction; resize messages stay bounded", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await withHost(
+    page,
+    () => [
+      {
+        title: "Responsive",
+        html: `<style>body{margin:0}#content{height:240px}@media(max-width:500px){#content{height:920px}}</style>
+        <button id="toggle">Toggle extra</button><main id="content"></main><section id="extra" hidden style="height:300px"></section>
+        <script>document.getElementById("toggle").onclick=()=>{const extra=document.getElementById("extra");extra.hidden=!extra.hidden;}</script>`,
+      },
+      {
+        title: "Neighbor",
+        html: "<p>Unaffected</p>",
+      },
+    ],
+    async () => {
+      const wrapper = page.locator("#app-0");
+      const app = page.frameLocator("#app-0");
+      const nested = app.locator("#visualization");
+      const widget = app.frameLocator("#visualization");
+      const neighbor = page.frameLocator("#app-1").locator("#visualization");
+      const height = () => nested.evaluate((el) => el.clientHeight);
+      const fits = () => {
+        const html = widget.locator("html");
+        return html.evaluate((el) => el.scrollHeight <= el.clientHeight);
+      };
+      const outerFits = () => {
+        const html = app.locator("html");
+        return html.evaluate((el) => el.scrollHeight <= el.clientHeight);
+      };
+      await page.locator("#deliver-0").click();
+      await page.locator("#deliver-1").click();
+      await expect(neighbor).toHaveCSS("height", "120px");
+      await expect.poll(height).toBeGreaterThan(240);
+      await expect.poll(height).toBeLessThan(300);
+      await wrapper.evaluate((el) => {
+        el.style.width = "374px";
+      });
+      await expect.poll(height).toBeGreaterThan(920);
+      await expect.poll(fits).toBe(true);
+      await expect.poll(outerFits).toBe(true);
+      await widget.locator("#toggle").click();
+      await expect.poll(height).toBeGreaterThan(1220);
+      await expect.poll(fits).toBe(true);
+      await expect.poll(outerFits).toBe(true);
+      await widget.locator("#toggle").click();
+      await expect.poll(height).toBeLessThan(1000);
+      await expect.poll(fits).toBe(true);
+      await expect.poll(outerFits).toBe(true);
+      const settledHeight = await height();
+
+      // A correctly shaped message from the host or a sibling is not accepted.
+      await page.evaluate(() => {
+        const iframe = document.querySelector("#app-0");
+        if (!(iframe instanceof HTMLIFrameElement))
+          throw new Error("Missing frame");
+        iframe.contentWindow?.postMessage(
+          { type: "showcery:resize", height: 1300 },
+          "*",
+        );
+      });
+      await widget.locator("body").evaluate(() => {
+        for (const height of [0, 1441, 200.5, "600", null])
+          parent.postMessage({ type: "showcery:resize", height }, "*");
+        parent.postMessage(
+          { type: "showcery:resize", height: 1300, extra: true },
+          "*",
+        );
+        top?.frames[1]?.postMessage(
+          { type: "showcery:resize", height: 1300 },
+          "*",
+        );
+      });
+      await page.waitForTimeout(300);
+      expect(await height()).toBe(settledHeight);
+      await expect(neighbor).toHaveCSS("height", "120px");
+      await expect(page.locator("#privileged")).toHaveText("0");
+
+      // Overflow beyond the cap remains available by scrolling, not clipped.
+      await widget.locator("#content").evaluate((el) => {
+        el.style.height = "2000px";
+      });
+      await expect(nested).toHaveCSS("height", "1440px");
+      await expect.poll(fits).toBe(false);
+      await wrapper.evaluate((el) => {
+        el.style.width = "800px";
+      });
+      await widget.locator("#content").evaluate((el) => {
+        el.style.removeProperty("height");
+      });
+      await expect.poll(height).toBeLessThan(300);
+      await expect.poll(fits).toBe(true);
     },
   );
 });

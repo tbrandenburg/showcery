@@ -68,11 +68,12 @@ The static viewer validates the final tool result and creates a nested opaque
 iframe. Generated code has no privileged bridge or intended direct network
 access; actual network containment is the host's responsibility. External assets
 and privileged callbacks are not supported. Text-only hosts receive a short
-fallback. No partial tool inputs are rendered. The model may request a bounded
-height (default 360 CSS pixels). The standard
-MCP Apps resize notification fits the outer viewer when supported by the host.
-The nested document must use responsive layouts; height is a hint, not
-automatic measurement of generated content. Overflow remains scrollable.
+fallback. No partial tool inputs are rendered. The model may request an initial
+height (default 360 CSS pixels). A resize-only reporter in the opaque widget
+measures normal-flow content up to
+1440 pixels, and the trusted viewer uses the standard MCP Apps resize
+notification to fit the host container. Content beyond the viewer or host
+limit remains scrollable. No privileged callbacks are exposed.
 
 ## Try the developer preview
 
