@@ -90,7 +90,7 @@ for (const [index, call] of payload.calls.entries()) {
       frame.dataset["autoResize"] === "true" &&
       height !== undefined &&
       height > 0 &&
-      height <= 1000
+      height <= 1600
     ) {
       frame.style.height = `${String(height)}px`;
     }
