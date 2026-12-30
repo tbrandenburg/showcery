@@ -137,7 +137,10 @@ test("two actual tool results stay independent; partial, replay and teardown", a
       await page.locator("#deliver-1").click();
       await expect(first.getByRole("status")).toHaveText("Diagram");
       await expect(second.getByRole("status")).toHaveText("Counter");
-      await expect(first.locator("#visualization")).toHaveCSS("height", "200px");
+      await expect(first.locator("#visualization")).toHaveCSS(
+        "height",
+        "200px",
+      );
       await expect(second.locator("#visualization")).toHaveCSS(
         "height",
         "360px",
@@ -168,7 +171,10 @@ test("two actual tool results stay independent; partial, replay and teardown", a
       ).toBeVisible();
       await page.locator("#replay-0").click();
       await expect(first.getByRole("status")).toHaveText("Diagram");
-      await expect(first.locator("#visualization")).toHaveCSS("height", "200px");
+      await expect(first.locator("#visualization")).toHaveCSS(
+        "height",
+        "200px",
+      );
       await expect(
         first.frameLocator("#visualization").locator("circle"),
       ).toBeVisible();

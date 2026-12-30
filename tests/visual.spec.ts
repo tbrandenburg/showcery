@@ -78,6 +78,10 @@ for (const fixture of visualFixtures) {
         fixture.id === "03-diagram" || fixture.id === "05-simulation";
       const wrapper = page.locator("#app-0");
       const capture = showcase ? wrapper : app.locator("#visualization");
+      const outerFits = () => {
+        const outer = app.locator("html");
+        return outer.evaluate((el) => el.scrollHeight <= el.clientHeight);
+      };
       if (fixture.height !== undefined) {
         const height = fixture.height;
         await expect(app.locator("#visualization")).toHaveCSS(
@@ -85,17 +89,9 @@ for (const fixture of visualFixtures) {
           `${String(height)}px`,
         );
         await expect
-          .poll(async () =>
-            wrapper.evaluate((element) => element.clientHeight),
-          )
+          .poll(() => wrapper.evaluate((el) => el.clientHeight))
           .toBeGreaterThan(height);
-        await expect
-          .poll(async () =>
-            app.locator("html").evaluate(
-              (element) => element.scrollHeight <= element.clientHeight,
-            ),
-          )
-          .toBe(true);
+        await expect.poll(outerFits).toBe(true);
       }
       const expectFits = async () => {
         expect(
@@ -128,13 +124,7 @@ for (const fixture of visualFixtures) {
         // Ensure the selected examples fit the narrow viewer.
         await expectFits();
         if (fixture.height !== undefined) {
-          await expect
-            .poll(async () =>
-              app.locator("html").evaluate(
-                (element) => element.scrollHeight <= element.clientHeight,
-              ),
-            )
-            .toBe(true);
+          await expect.poll(outerFits).toBe(true);
         }
         await wrapper.screenshot({
           path: testInfo.outputPath(`${fixture.id}-narrow.png`),
