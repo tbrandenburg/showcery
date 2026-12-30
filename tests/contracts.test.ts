@@ -30,3 +30,20 @@ await test("limits UTF-8 bytes, not JavaScript code units", () => {
     false,
   );
 });
+
+await test("optional height is a bounded integer in CSS pixels", () => {
+  const input = { title: "A", html: "<p>Hi</p>" };
+  assert.deepEqual(visualizeSchema.parse(input), input);
+  for (const height of [120, 480, 900]) {
+    assert.deepEqual(visualizeSchema.parse({ ...input, height }), {
+      ...input,
+      height,
+    });
+  }
+  for (const height of [119, 901, 480.5, "480", null, Infinity, NaN]) {
+    assert.equal(
+      visualizeSchema.safeParse({ ...input, height }).success,
+      false,
+    );
+  }
+});

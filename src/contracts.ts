@@ -5,6 +5,7 @@ export const maxHtmlBytes = 64 * 1024;
 
 export const visualizeSchema = z.strictObject({
   title: z.string().trim().min(1).max(120),
+  height: z.number().int().min(120).max(900).optional(),
   html: z
     .string()
     .refine(
