@@ -42,7 +42,11 @@ for (const fixture of visualFixtures) {
         .contents[0];
       if (!resource || !("text" in resource))
         throw new Error("Missing app resource");
-      const input = { title: fixture.title, html: fixture.html };
+      const input = {
+        title: fixture.title,
+        html: fixture.html,
+        ...(fixture.height === undefined ? {} : { height: fixture.height }),
+      };
       const result = await client.callTool({
         name: "visualize",
         arguments: input,
@@ -58,7 +62,7 @@ for (const fixture of visualFixtures) {
       // Same official AppBridge host fixture as the HTTP security suite, but
       // supplied offline over Playwright's pipe, no loopback server required.
       await page.setContent(
-        `<p id="privileged" hidden>0</p><span id="ready-0">waiting</span>${buttons}<iframe id="app-0" sandbox="allow-scripts" style="display:block;width:800px;height:400px;border:0"></iframe><script type="application/json" id="payload">${payload}</script>`,
+        `<p id="privileged" hidden>0</p><span id="ready-0">waiting</span>${buttons}<iframe id="app-0" ${fixture.height === undefined ? "" : 'data-auto-resize="true"'} sandbox="allow-scripts" style="display:block;width:800px;height:400px;border:0"></iframe><script type="application/json" id="payload">${payload}</script>`,
       );
       await page.addScriptTag({
         type: "module",
@@ -74,6 +78,21 @@ for (const fixture of visualFixtures) {
         fixture.id === "03-diagram" || fixture.id === "05-simulation";
       const wrapper = page.locator("#app-0");
       const capture = showcase ? wrapper : app.locator("#visualization");
+      const outerFits = () => {
+        const outer = app.locator("html");
+        return outer.evaluate((el) => el.scrollHeight <= el.clientHeight);
+      };
+      if (fixture.height !== undefined) {
+        const height = fixture.height;
+        await expect(app.locator("#visualization")).toHaveCSS(
+          "height",
+          `${String(height)}px`,
+        );
+        await expect
+          .poll(() => wrapper.evaluate((el) => el.clientHeight))
+          .toBeGreaterThan(height);
+        await expect.poll(outerFits).toBe(true);
+      }
       const expectFits = async () => {
         expect(
           await frame.locator("html").evaluate((element) => ({
@@ -92,12 +111,21 @@ for (const fixture of visualFixtures) {
         path: testInfo.outputPath(`${fixture.id}-after.png`),
       });
       if (showcase) {
-        await wrapper.evaluate((element) => {
-          element.style.width = "420px";
-        });
-        await expect(app.locator("#visualization")).toHaveCSS("width", "420px");
-        // Ensure the selected examples fit the narrow fixed-height viewer.
+        const width = fixture.height === undefined ? 420 : 374;
+        if (fixture.height !== undefined)
+          await page.setViewportSize({ width: 390, height: 844 });
+        await wrapper.evaluate((element, width) => {
+          element.style.width = `${String(width)}px`;
+        }, width);
+        await expect(app.locator("#visualization")).toHaveCSS(
+          "width",
+          `${String(width)}px`,
+        );
+        // Ensure the selected examples fit the narrow viewer.
         await expectFits();
+        if (fixture.height !== undefined) {
+          await expect.poll(outerFits).toBe(true);
+        }
         await wrapper.screenshot({
           path: testInfo.outputPath(`${fixture.id}-narrow.png`),
         });

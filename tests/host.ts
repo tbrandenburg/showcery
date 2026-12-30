@@ -86,6 +86,14 @@ for (const [index, call] of payload.calls.entries()) {
   };
   bridge.addEventListener("sizechange", ({ height }) => {
     if (height === 9999) record();
+    if (
+      frame.dataset["autoResize"] === "true" &&
+      height !== undefined &&
+      height > 0 &&
+      height <= 1000
+    ) {
+      frame.style.height = `${String(height)}px`;
+    }
   });
 
   bridge.addEventListener("initialized", () => {

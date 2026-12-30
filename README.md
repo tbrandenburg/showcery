@@ -49,7 +49,7 @@ a new UI protocol.
 
 ```mermaid
 flowchart TD
-    A["Agent"] -->|"visualize(title, html)"| B["Showcery MCP server"]
+    A["Agent"] -->|"visualize(title, html, height?)"| B["Showcery MCP server"]
     B -->|"Validated tool result"| C["MCP Apps host"]
     C -->|"Static UI resource + tool result"| D["Trusted Showcery viewer"]
     D -->|"Nested sandbox"| E["Generated HTML · CSS · JS"]
@@ -59,7 +59,7 @@ One stdio tool. One static UI resource. No server-side execution of generated
 code, additional model, database or custom renderer framework.
 
 - **Tool:** `visualize`
-- **Input:** `title` (1–120 characters), `html` (up to 64 KiB UTF-8)
+- **Input:** `title` (1–120 characters), `html` (up to 64 KiB UTF-8), optional `height` (120–900 CSS pixels)
 - **Resource:** `ui://showcery/visualize.html`
 - **Rendering:** self-contained inline HTML, CSS, SVG, Canvas and JavaScript
 - **Transport:** standard MCP Apps, stdio
@@ -68,8 +68,11 @@ The static viewer validates the final tool result and creates a nested opaque
 iframe. Generated code has no privileged bridge or intended direct network
 access; actual network containment is the host's responsibility. External assets
 and privileged callbacks are not supported. Text-only hosts receive a short
-fallback. No partial tool inputs are rendered. The current viewer height is
-fixed with internal scrolling.
+fallback. No partial tool inputs are rendered. The model may request a bounded
+height (default 360 CSS pixels). The standard
+MCP Apps resize notification fits the outer viewer when supported by the host.
+The nested document must use responsive layouts; height is a hint, not
+automatic measurement of generated content. Overflow remains scrollable.
 
 ## Try the developer preview
 

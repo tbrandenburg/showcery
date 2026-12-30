@@ -20,6 +20,7 @@ interface VisualFixture {
   id: string;
   title: string;
   html: string;
+  height?: number;
   exercise(frame: FrameLocator): Promise<void>;
 }
 
@@ -166,12 +167,13 @@ export const visualFixtures: readonly VisualFixture[] = [
   {
     id: "05-simulation",
     title: "Queue capacity simulator",
+    height: 480,
     html: widget(`<style>
       main{min-height:0;padding:10px}body{padding:8px}p{margin-bottom:6px;font-size:13px;line-height:1.3}
       .rates{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:6px}
       .rates label{display:flex;align-items:center;justify-content:space-between;font-size:13px}
       .rates input{width:100%;margin:2px 0;accent-color:#3976c8}
-      #queue{display:block;width:100%;height:125px}
+      #queue{display:block;width:100%;height:225px}
       .metrics{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:5px;margin-top:8px}
       .metrics>div{background:#edf4ff;padding:7px;border-radius:6px}
       .metrics strong{display:block;font-size:19px;color:#1d5ca7}
@@ -179,7 +181,7 @@ export const visualFixtures: readonly VisualFixture[] = [
       .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:#41516a;margin-bottom:2px}
       .legend i{display:inline-block;width:15px;border-top:2px solid #3976c8;vertical-align:middle;margin-right:4px}
       .legend .baseline{border-top:2px dashed #7b8ba0}
-      @media(max-width:480px){h1{font-size:18px}#queue{height:105px}.metrics strong{font-size:17px}.metrics #trend{font-size:12px}}
+      @media(max-width:480px){h1{font-size:18px}#queue{height:190px}.metrics strong{font-size:17px}.metrics #trend{font-size:12px}}
       </style><h1>Queue capacity simulator</h1><p>Start with 4 waiting jobs. Adjust rates to predict the backlog after 8 steps.</p>
       <div class="rates"><div><label for="arrival">Arrivals / step <output id="arrivals-value">2</output></label><input id="arrival" type="range" min="0" max="6" value="2"></div><div><label for="capacity">Capacity / step <output id="capacity-value">3</output></label><input id="capacity" type="range" min="0" max="6" value="3"></div></div>
       <div class="legend"><span><i></i>Current backlog</span><span><i class="baseline"></i>Baseline (2 in / 3 out)</span></div>

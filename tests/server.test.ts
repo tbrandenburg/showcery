@@ -64,6 +64,13 @@ await test(
           },
         ]);
       }
+      const sizedInput = { title: "Sized", html: "<p>OK</p>", height: 480 };
+      const sizedResult = await client.callTool({
+        name: "visualize",
+        arguments: sizedInput,
+      });
+      assert.notEqual(sizedResult.isError, true);
+      assert.deepEqual(sizedResult.structuredContent, sizedInput);
       assert.deepEqual(await client.readResource({ uri: resourceUri }), first);
 
       for (const args of [
@@ -73,6 +80,8 @@ await test(
         { title: "Demo", html: "x", extra: true },
         { title: "Demo", html: "é".repeat(maxHtmlBytes / 2 + 1) },
         { title: "Demo", html: 123 },
+        { title: "Demo", html: "x", height: 901 },
+        { title: "Demo", html: "x", height: 120.5 },
       ]) {
         const result = await client.callTool({
           name: "visualize",

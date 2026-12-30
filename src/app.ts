@@ -33,6 +33,8 @@ app.addEventListener("toolresult", (result) => {
   }
   status.textContent = parsed.data.title;
   frame.title = parsed.data.title;
+  if (parsed.data.height !== undefined)
+    frame.style.height = `${String(parsed.data.height)}px`;
   frame.srcdoc = prefix + parsed.data.html;
   frame.hidden = false;
 });

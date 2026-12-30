@@ -115,6 +115,7 @@ test("two actual tool results stay independent; partial, replay and teardown", a
     () => [
       {
         title: "Diagram",
+        height: 200,
         html: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="20" fill="red"/></svg>',
       },
       {
@@ -136,6 +137,14 @@ test("two actual tool results stay independent; partial, replay and teardown", a
       await page.locator("#deliver-1").click();
       await expect(first.getByRole("status")).toHaveText("Diagram");
       await expect(second.getByRole("status")).toHaveText("Counter");
+      await expect(first.locator("#visualization")).toHaveCSS(
+        "height",
+        "200px",
+      );
+      await expect(second.locator("#visualization")).toHaveCSS(
+        "height",
+        "360px",
+      );
       await expect(second.locator("html")).toHaveCSS("color-scheme", "light");
       await page.locator("#theme-1").click();
       await expect(second.locator("html")).toHaveCSS("color-scheme", "dark");
@@ -162,6 +171,10 @@ test("two actual tool results stay independent; partial, replay and teardown", a
       ).toBeVisible();
       await page.locator("#replay-0").click();
       await expect(first.getByRole("status")).toHaveText("Diagram");
+      await expect(first.locator("#visualization")).toHaveCSS(
+        "height",
+        "200px",
+      );
       await expect(
         first.frameLocator("#visualization").locator("circle"),
       ).toBeVisible();
